@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="api-token" content="{{TOKEN}}">
+  <title>Home Media Server</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main class="app">
+  <div id="banners"></div>
+
+  <section class="card status-card">
+    <div class="status-main">
+      <span class="dot" id="status-dot" aria-hidden="true"></span>
+      <div>
+        <h1 id="status-title">Starting…</h1>
+        <p class="muted" id="status-hint"></p>
+        <p class="muted small" id="status-address"></p>
+      </div>
+    </div>
+    <button class="btn" id="toggle-server" hidden>Stop</button>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Shared folders</h2>
+      <button class="btn" id="add-folder">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Add folder
+      </button>
+    </div>
+    <form class="add-form" id="add-form" hidden>
+      <input id="folder-path" placeholder="D:\Movies" aria-label="Folder to share" autocomplete="off">
+      <button class="btn primary" type="submit">Share</button>
+      <button class="btn ghost" type="button" id="cancel-add">Cancel</button>
+    </form>
+    <p class="error" id="folder-error" hidden></p>
+    <ul class="list" id="folder-list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Streaming now</h2>
+    <ul class="list" id="stream-list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <div class="setting">
+      <label for="friendly-name">Name shown on your TV</label>
+      <div class="name-field">
+        <span class="saved" id="name-saved" hidden>Saved</span>
+        <input id="friendly-name" maxlength="60" autocomplete="off">
+      </div>
+    </div>
+    <p class="error" id="settings-error" hidden></p>
+    <label class="setting">
+      <span>Keep laptop awake while streaming</span>
+      <input type="checkbox" class="switch" id="keep-awake">
+    </label>
+    <label class="setting">
+      <span>Start with Windows</span>
+      <input type="checkbox" class="switch" id="start-with-windows">
+    </label>
+    <label class="setting">
+      <span>Keep sharing in the tray when the window is closed</span>
+      <input type="checkbox" class="switch" id="close-to-tray">
+    </label>
+  </section>
+
+  <footer class="muted small" id="footer"></footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

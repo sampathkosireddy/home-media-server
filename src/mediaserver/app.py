@@ -1,0 +1,399 @@
+"""Entry point: starts sharing, the local UI server, the app window and the tray icon."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import logging.handlers
+import secrets
+import sys
+import threading
+import time
+import urllib.request
+
+from . import APP_ID, APP_NAME, __version__
+from .config import Config, app_data_dir
+from .controller import AppContext, BackgroundTasks, ServerController
+from .httpserver import make_server
+from .ui_api import create_ui_app
+
+log = logging.getLogger("mediaserver")
+
+INSTANCE_FILE = "instance.json"
+# The window opens at this size, then the page fits its height to the content.
+WINDOW_SIZE = (780, 760)
+WINDOW_MIN_SIZE = (560, 480)
+
+
+def setup_logging(verbose: bool) -> None:
+    handlers: list[logging.Handler] = [logging.handlers.RotatingFileHandler(
+        app_data_dir() / "server.log", maxBytes=1_000_000, backupCount=2, encoding="utf-8")]
+    if sys.stderr is not None:  # pythonw has no console
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                        handlers=handlers, force=True)
+    for noisy in ("cheroot", "werkzeug", "PIL", "pywebview"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+# -- single instance ---------------------------------------------------------
+
+def signal_existing_instance() -> bool:
+    """If the app is already running, ask it to show its window and return True."""
+    try:
+        info = json.loads((app_data_dir() / INSTANCE_FILE).read_text(encoding="utf-8"))
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{int(info['port'])}/api/show", data=b"", method="POST",
+            headers={"X-Api-Token": info["token"], "Content-Type": "application/json"})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=2) as resp:
+            return resp.status == 200
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def write_instance_file(port: int, token: str) -> None:
+    (app_data_dir() / INSTANCE_FILE).write_text(json.dumps({"port": port, "token": token}),
+                                                encoding="utf-8")
+
+
+def remove_instance_file() -> None:
+    try:
+        (app_data_dir() / INSTANCE_FILE).unlink()
+    except OSError:
+        pass
+
+
+# -- pieces ------------------------------------------------------------------
+
+class UiServer:
+    """Serves the app window's page and API on 127.0.0.1 at a random free port."""
+
+    def __init__(self, app):
+        self._server = make_server(("127.0.0.1", 0), app, numthreads=8,
+                                   server_name=f"{APP_ID}-ui")
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> int:
+        self._server.prepare()
+        self._thread = threading.Thread(target=self._server.serve, name="http-ui", daemon=True)
+        self._thread.start()
+        return self._server.bind_addr[1]
+
+    def stop(self) -> None:
+        self._server.stop()
+        if self._thread is not None:
+            self._thread.join(timeout=3)
+
+
+class WindowBridge:
+    """What the UI API needs from the native window."""
+
+    def __init__(self):
+        self.window = None
+        self._scale_follower = None
+
+    def follow_screen_scale(self) -> None:
+        """Hook WM_DPICHANGED once the native window exists (see ScreenScaleFollower)."""
+        if self._scale_follower is not None or self.window is None or sys.platform != "win32":
+            return
+        try:
+            self._scale_follower = ScreenScaleFollower(self.window.native.Handle.ToInt64())
+        except Exception:  # noqa: BLE001 - only matters with screens at different scales
+            log.debug("Couldn't follow screen scale changes", exc_info=True)
+
+    def pick_folder(self) -> str | None:
+        import webview
+
+        result = self.window.create_file_dialog(webview.FileDialog.FOLDER)
+        if not result:
+            return None
+        return result[0] if isinstance(result, (list, tuple)) else str(result)
+
+    def show(self) -> None:
+        if self.window is not None:
+            self.window.show()
+            self.window.restore()
+            self.follow_screen_scale()
+
+    def fit(self, content: int, viewport: int, center: bool = False) -> None:
+        """Make the page area `content` tall, within the screen's free area.
+
+        pywebview sizes are the whole window in logical pixels, the same units as
+        the page's CSS pixels, so the title bar and borders are height - viewport.
+        """
+        w = self.window
+        if w is None or viewport <= 0 or content <= 0:
+            return
+        self.follow_screen_scale()
+        current_width, height = w.width, w.height
+        width = current_width
+        target = max(WINDOW_MIN_SIZE[1], content + height - viewport)
+        area = work_area(w)
+        if center:
+            # First fit: also restore the intended width, in case the window was
+            # sized for one screen's scale and then placed on another.
+            width = WINDOW_SIZE[0] if area is None else min(WINDOW_SIZE[0], area[2])
+        if area is not None:
+            target = min(target, area[3])
+        if abs(target - height) > 2 or width != current_width:
+            w.resize(width, target)
+            log.debug("Window fitted to its content: %dx%d", width, target)
+        if area is not None:
+            top, free = area[1], area[3]
+            y = w.y
+            if center or y < top or y + target > top + free:
+                w.move(w.x, top + max(0, (free - target) // 2))
+
+
+def work_area(window) -> tuple[int, int, int, int] | None:
+    """(left, top, width, height) of the free area (no taskbar) of the monitor the
+    window is on, in pywebview's logical pixels. None if unknown."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+    try:
+        native = window.native
+        hwnd, scale = native.Handle.ToInt64(), native._scale  # noqa: SLF001
+        user32 = ctypes.windll.user32
+        user32.MonitorFromWindow.restype = ctypes.c_void_p
+        user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        info = MonitorInfo(cbSize=ctypes.sizeof(MonitorInfo))
+        if not monitor or not user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+            return None
+        r = info.rcWork
+        return (round(r.left / scale), round(r.top / scale),
+                round((r.right - r.left) / scale), round((r.bottom - r.top) / scale))
+    except Exception:  # noqa: BLE001 - sizing is best effort
+        log.debug("Couldn't read the screen's work area", exc_info=True)
+        return None
+
+
+class Tray:
+    def __init__(self, controller: ServerController, on_open, on_quit):
+        import pystray
+
+        from .icon import make_icon
+
+        def toggle():
+            threading.Thread(
+                target=controller.stop if controller.running else controller.start,
+                daemon=True).start()
+
+        menu = pystray.Menu(
+            pystray.MenuItem(f"Open {APP_NAME}", lambda: on_open(), default=True),
+            pystray.MenuItem(
+                lambda item: "Stop sharing" if controller.running else "Start sharing", toggle),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Quit", lambda: on_quit()),
+        )
+        self.icon = pystray.Icon(APP_ID, make_icon(64), APP_NAME, menu)
+        controller.on_state_change(self.refresh)
+
+    def start(self) -> None:
+        threading.Thread(target=self.icon.run, name="tray", daemon=True).start()
+
+    def refresh(self) -> None:
+        try:
+            self.icon.update_menu()
+        except Exception:  # noqa: BLE001 - tray may not be up yet
+            pass
+
+    def notify(self, message: str) -> None:
+        try:
+            self.icon.notify(message, APP_NAME)
+        except Exception:  # noqa: BLE001
+            log.debug("Tray notification failed", exc_info=True)
+
+    def stop(self) -> None:
+        try:
+            self.icon.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def enable_sharp_scaling() -> bool:
+    """Draw the window at each screen's own scale (e.g. 150%) instead of letting
+    Windows stretch a 100% window, which looks blurry.
+
+    Must run before any window exists. pywebview later asks for the older
+    "system DPI" mode, which Windows ignores once this is set.
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    try:
+        per_monitor_v2 = ctypes.c_void_p(-4)  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        if ctypes.windll.user32.SetProcessDpiAwarenessContext(per_monitor_v2):
+            return True
+    except (AttributeError, OSError):
+        pass
+    try:  # Windows 8.1 / early Windows 10
+        return ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0  # PER_MONITOR_DPI_AWARE
+    except (AttributeError, OSError):
+        return False
+
+
+class ScreenScaleFollower:
+    """Keeps the window the same size on screen when it moves to a screen with a
+    different scale (say from 100% to 150%).
+
+    Windows sends the window its new size in WM_DPICHANGED, but the WinForms form
+    pywebview uses only acts on it when .NET's own DPI setting is on, which needs
+    an app.config. So this hooks the window's message handler and applies it.
+    """
+
+    WM_DPICHANGED = 0x02E0
+    GWLP_WNDPROC = -4
+
+    def __init__(self, hwnd: int):
+        import ctypes
+        from ctypes import wintypes
+
+        self._user32 = user32 = ctypes.windll.user32
+        self._rect_ptr = ctypes.POINTER(wintypes.RECT)
+        self._cast = ctypes.cast
+        proc_type = ctypes.WINFUNCTYPE(wintypes.LPARAM, wintypes.HWND, wintypes.UINT,
+                                       wintypes.WPARAM, wintypes.LPARAM)
+        user32.SetWindowLongPtrW.restype = ctypes.c_void_p
+        user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        user32.CallWindowProcW.restype = wintypes.LPARAM
+        user32.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT,
+                                           wintypes.WPARAM, wintypes.LPARAM]
+        self._proc = proc_type(self._handle)  # keep a reference: Windows calls it
+        self._previous = user32.SetWindowLongPtrW(hwnd, self.GWLP_WNDPROC,
+                                                  ctypes.cast(self._proc, ctypes.c_void_p))
+        if not self._previous:
+            raise OSError("Couldn't hook the window's messages")
+
+    def _handle(self, hwnd, msg, wparam, lparam):
+        result = self._user32.CallWindowProcW(self._previous, hwnd, msg, wparam, lparam)
+        if msg == self.WM_DPICHANGED:
+            try:
+                r = self._cast(lparam, self._rect_ptr).contents
+                self._user32.SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left,
+                                          r.bottom - r.top, 0x0004 | 0x0010)  # NOZORDER|NOACTIVATE
+            except Exception:  # noqa: BLE001 - never break the window's message loop
+                pass
+        return result
+
+
+def windows_dark_mode() -> bool:
+    if sys.platform != "win32":
+        return False
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+    except OSError:
+        return False
+
+
+# -- run modes ---------------------------------------------------------------
+
+def hide_on_close(quitting: bool, close_to_tray: bool, sharing: bool) -> bool:
+    """Closing the window hides it to the tray only while sharing, so the TV can
+    keep playing. With sharing stopped there's nothing to keep running: quit."""
+    return not quitting and close_to_tray and sharing
+
+
+def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerController,
+            bridge: WindowBridge) -> None:
+    import webview
+
+    enable_sharp_scaling()
+    quitting = threading.Event()
+    told_about_tray = threading.Event()
+    window = webview.create_window(
+        APP_NAME, ui_url, width=WINDOW_SIZE[0], height=WINDOW_SIZE[1], min_size=WINDOW_MIN_SIZE,
+        hidden=minimized,
+        background_color="#1C1C1B" if windows_dark_mode() else "#F5F5F4")
+    bridge.window = window
+    window.events.shown += bridge.follow_screen_scale
+
+    def quit_app():
+        quitting.set()
+        window.destroy()
+
+    tray = Tray(controller, on_open=bridge.show, on_quit=quit_app)
+
+    def on_closing():
+        if not hide_on_close(quitting.is_set(), ctx.config.get().close_to_tray,
+                             controller.running):
+            quitting.set()
+            return True
+        threading.Thread(target=window.hide, daemon=True).start()
+        if not told_about_tray.is_set():
+            told_about_tray.set()
+            tray.notify("Still running in the tray, so your TV can keep playing.")
+        return False
+
+    window.events.closing += on_closing
+    tray.start()
+    webview.start(private_mode=True)  # blocks until the window is destroyed
+    tray.stop()
+
+
+def run_headless(ui_url: str) -> None:
+    print(f"{APP_NAME} {__version__} running. Settings page: {ui_url}", flush=True)
+    print("Press Ctrl+C to stop.", flush=True)
+    try:
+        while True:
+            time.sleep(1)  # time.sleep, unlike Event.wait, wakes up for Ctrl+C on Windows
+    except KeyboardInterrupt:
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="home-media-server", description=APP_NAME)
+    parser.add_argument("--headless", action="store_true",
+                        help="no window or tray icon; open the printed settings page in a browser")
+    parser.add_argument("--minimized", action="store_true", help="start hidden in the tray")
+    parser.add_argument("--verbose", action="store_true", help="debug logging")
+    args = parser.parse_args(argv)
+    setup_logging(args.verbose)
+
+    if signal_existing_instance():
+        log.info("Already running; asked the existing window to show itself")
+        return 0
+
+    ctx = AppContext(Config())
+    controller = ServerController(ctx)
+    tasks = BackgroundTasks(ctx)
+    tasks.start()
+
+    token = secrets.token_urlsafe(24)
+    bridge = None if args.headless else WindowBridge()
+    ui_app = create_ui_app(ctx, controller, tasks, token, bridge)
+    ui = UiServer(ui_app)
+    port = ui.start()
+    ui_app.config["ALLOWED_HOSTS"] = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    ui_url = f"http://127.0.0.1:{port}/"
+    write_instance_file(port, token)
+    log.info("%s %s starting; UI at %s", APP_NAME, __version__, ui_url)
+
+    controller.start()
+    try:
+        if args.headless:
+            run_headless(ui_url)
+        else:
+            run_gui(ui_url, args.minimized, ctx, controller, bridge)
+    finally:
+        log.info("Shutting down")
+        controller.stop()
+        tasks.stop()
+        ui.stop()
+        remove_instance_file()
+    return 0
