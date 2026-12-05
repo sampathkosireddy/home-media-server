@@ -1,12 +1,13 @@
 # Home Media Server
 
-A small Windows app that shares folders from your PC with media players on your
-TV. Players such as VLC, Nova Video Player and Kodi on Google TV / Android TV
-find the PC on their own over DLNA (UPnP AV). You don't type an address on the
-TV.
+Small apps for **Windows** and **Android** that share folders from your PC or
+phone with media players on your TV. Players such as VLC, Nova Video Player and
+Kodi on Google TV / Android TV find the PC or phone on their own over DLNA
+(UPnP AV). You don't type an address on the TV.
 
 Files are sent as they are, with no transcoding. The player on the TV decodes
-them, so the PC does very little work and the picture and sound are untouched.
+them, so the PC or phone does very little work and the picture and sound are
+untouched.
 
 ## Features
 
@@ -14,8 +15,11 @@ them, so the PC does very little work and the picture and sound are untouched.
   with SSDP, so it shows up in the TV player's network or UPnP list.
 - **Seeking works.** Files are served with HTTP Range requests, so you can jump
   anywhere in a film and resume where you left off.
-- **Desktop app.** A small window plus a tray icon: choose folders, rename the
-  server, start or stop sharing, and see what's streaming right now.
+- **Windows app.** A window in the Windows 11 style, in your accent colour and in
+  light or dark mode, plus a tray icon: choose folders, rename the server, turn
+  sharing on or off, and see what's streaming right now.
+- **Android app.** Share folders from your phone the same way. It keeps sharing
+  with the screen off, so you can lock the phone during a movie.
 - **Copes with unusual names.** Folders and files with spaces, symbols or
   non-Latin scripts work, including in players that mangle such names.
 - **Rides out short Wi-Fi drops.** TV connections stay open for up to 2 minutes
@@ -38,16 +42,20 @@ handle almost everything.
 
 ## Requirements
 
-- Windows 10 or 11.
-- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/),
-  which draws the app window. It's built into Windows 11.
-- To build from source: [uv](https://docs.astral.sh/uv/), which downloads its
-  own Python 3.13 and keeps all dependencies in the project's `.venv`. Building
-  the installer also needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
-  (`winget install JRSoftware.InnoSetup`).
-- On the TV: a DLNA/UPnP player. VLC, Nova Video Player and Kodi are tested.
+- **Windows app:** Windows 10 or 11, and
+  [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/),
+  which draws the app window. WebView2 is built into Windows 11.
+- **Android app:** Android 10 or newer.
+- **On the TV:** a DLNA/UPnP player. VLC, Nova Video Player and Kodi are tested.
+- **To build from source:**
+  - Windows app: [uv](https://docs.astral.sh/uv/), which downloads its own
+    Python 3.13 and keeps all dependencies in the project's `.venv`. The
+    installer also needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+    (`winget install JRSoftware.InnoSetup`).
+  - Android app: a JDK 21 and the Android SDK (see
+    [Build the Android app](#build-the-android-app)).
 
-## Install
+## Install on Windows
 
 1. Download `HomeMediaServer-Setup-<version>.exe` from the
    [Releases](../../releases) page.
@@ -64,7 +72,7 @@ To uninstall, go to *Settings → Apps → Installed apps → Home Media Server 
 Uninstall*. This also turns off "Start with Windows". Your settings in
 `%APPDATA%\HomeMediaServer` are kept.
 
-### Build from source
+### Build the Windows app
 
 Clone this repository, then run this from its folder:
 
@@ -82,7 +90,46 @@ Other ways to run the build script:
   `%LOCALAPPDATA%\Programs\HomeMediaServer` with shortcuts, without an
   installer. This is handy while developing. `--uninstall` removes it again.
 
-## Getting started
+## Install on Android
+
+1. On the phone, download `HomeMediaServer-<version>.apk` from the
+   [Releases](../../releases) page. Look for the releases named "Android".
+2. Open the file. The first time, Android asks you to allow your browser or file
+   manager to install apps: allow it, go back, and tap **Install**.
+3. Open **Home Media Server**:
+   1. In **Folders**, tap **Add folder** and pick the folder with your movies.
+      Android's folder picker can't choose the whole storage or the Download
+      folder itself, only folders inside them.
+   2. On the **Share** tab, tap the big button. Allow notifications when asked,
+      so the "Sharing to your TV" notification can show.
+4. On the TV, open the server from your player, as in the table under
+   [Getting started](#getting-started-on-windows). The phone shows up under its
+   own name, which you can change in **Settings**.
+
+Keep the phone on the same Wi-Fi as the TV. Some phones stop background apps to
+save battery; Xiaomi, Samsung and OnePlus are the usual ones. If sharing stops
+when the screen is off, open **Settings → Battery & background** in the app and
+set battery saver to **No restrictions**.
+
+To update, install the newer APK over the old one. Your folders and settings are
+kept.
+
+### Build the Android app
+
+The app is in `android/`. It needs a JDK 21 (`JAVA_HOME`) and the Android SDK
+with platform 37 (`ANDROID_HOME`). Gradle downloads everything else.
+
+```bash
+cd android
+./gradlew testDebugUnitTest      # unit tests (DLNA, IDs, ranges, the HTTP server)
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease        # unsigned, shrunk release APK
+```
+
+Sign a release APK with `apksigner` from the SDK's build-tools, using your own
+key.
+
+## Getting started on Windows
 
 1. **Set your network to Private.** Go to *Settings → Network & internet →
    Wi-Fi (or Ethernet) → your network → Network profile type → Private*. On a
@@ -91,7 +138,8 @@ Other ways to run the build script:
 2. **Open Home Media Server** and allow the Windows Firewall prompt when
    sharing starts. Tick **Private networks**. If the prompt was dismissed, the
    app shows a banner with steps to allow it.
-3. **Add folders** with **Add folder**.
+3. **Add folders:** under **Shared folders**, click **Browse** next to "Add a
+   folder".
 4. **On the TV**, open the server from your player:
 
    | Player | Where to find it |
@@ -177,13 +225,18 @@ Set the `HOME_MEDIA_SERVER_DATA` environment variable to use a different folder.
   the file has been read.
 - The installer and app aren't code-signed, so Windows SmartScreen warns the
   first time you run Setup.
+- Android: the phone must be on Wi-Fi. Sharing while the phone is itself the
+  hotspot isn't supported yet.
 
 ## Development
 
 ```bash
-uv run pytest                  # run the tests
-uv run home-media-server       # run from source, without building
+uv run pytest                  # run the Windows app's tests
+uv run home-media-server       # run the Windows app from source, without building
 ```
+
+The Android app's commands are under [Build the Android app](#build-the-android-app).
+It follows the same DLNA design as the Windows app, written in Kotlin.
 
 ### How it works
 
@@ -214,10 +267,19 @@ src/mediaserver/
   netinfo.py      LAN address and the Windows network profile
   power.py        keeping the PC awake while streaming
   autostart.py    "Start with Windows"
+  theme.py        Windows accent colour and dark title bar
   web/            the window's page (HTML, CSS, JS)
 packaging/        build.py (PyInstaller build, installer, local install), installer.iss
                   (Inno Setup script), launcher.py
 tests/            pytest suite
+android/          the Android app (Kotlin, Jetpack Compose)
+  app/src/main/kotlin/.../
+    dlna/         SSDP, descriptions, SOAP Browse, DIDL-Lite, object IDs, folder library
+    server/       HTTP server, TV-facing routes with Range streaming, "Streaming now"
+    ShareService.kt   foreground service: keeps sharing with the screen off
+    SafStorage.kt     folders picked with Android's folder picker
+    ui/           the app's screens (Share, Folders, Settings)
+  app/src/test/   unit tests, run on the PC
 ```
 
 ## License

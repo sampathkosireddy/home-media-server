@@ -6,3 +6,6 @@ dist/
 build/
 *.egg-info/
 .ruff_cache/
+# Signing keys must never be committed
+*.jks
+*.keystore
