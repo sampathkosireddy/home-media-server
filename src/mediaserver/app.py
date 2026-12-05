@@ -16,6 +16,7 @@ from . import APP_ID, APP_NAME, __version__
 from .config import Config, app_data_dir
 from .controller import AppContext, BackgroundTasks, ServerController
 from .httpserver import make_server
+from .theme import match_title_bar, windows_dark_mode
 from .ui_api import create_ui_app
 
 log = logging.getLogger("mediaserver")
@@ -100,7 +101,9 @@ class WindowBridge:
         if self._scale_follower is not None or self.window is None or sys.platform != "win32":
             return
         try:
-            self._scale_follower = ScreenScaleFollower(self.window.native.Handle.ToInt64())
+            hwnd = self.window.native.Handle.ToInt64()
+            match_title_bar(hwnd)
+            self._scale_follower = ScreenScaleFollower(hwnd)
         except Exception:  # noqa: BLE001 - only matters with screens at different scales
             log.debug("Couldn't follow screen scale changes", exc_info=True)
 
@@ -288,19 +291,6 @@ class ScreenScaleFollower:
         return result
 
 
-def windows_dark_mode() -> bool:
-    if sys.platform != "win32":
-        return False
-    import winreg
-
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
-            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
-    except OSError:
-        return False
-
-
 # -- run modes ---------------------------------------------------------------
 
 def hide_on_close(quitting: bool, close_to_tray: bool, sharing: bool) -> bool:
@@ -319,7 +309,7 @@ def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerCon
     window = webview.create_window(
         APP_NAME, ui_url, width=WINDOW_SIZE[0], height=WINDOW_SIZE[1], min_size=WINDOW_MIN_SIZE,
         hidden=minimized,
-        background_color="#1C1C1B" if windows_dark_mode() else "#F5F5F4")
+        background_color="#202020" if windows_dark_mode() else "#F3F3F3")  # matches the page
     bridge.window = window
     window.events.shown += bridge.follow_screen_scale
 

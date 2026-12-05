@@ -6,70 +6,88 @@
   <meta name="api-token" content="{{TOKEN}}">
   <title>Home Media Server</title>
   <link rel="stylesheet" href="/static/app.css">
+  <style id="accent">{{ACCENT_CSS}}</style>
 </head>
 <body>
 <main class="app">
+  <h1 class="page-title">Home Media Server</h1>
+
   <div id="banners"></div>
 
-  <section class="card status-card">
-    <div class="status-main">
-      <span class="dot" id="status-dot" aria-hidden="true"></span>
-      <div>
-        <h1 id="status-title">Starting…</h1>
-        <p class="muted" id="status-hint"></p>
-        <p class="muted small" id="status-address"></p>
-      </div>
+  <section class="card hero" aria-labelledby="status-title">
+    <div class="hero-icon" id="status-icon" aria-hidden="true"><span class="glyph">&#xE7F4;</span></div>
+    <div class="hero-text">
+      <h2 class="hero-title" id="status-title">Starting…</h2>
+      <p class="secondary" id="status-hint"></p>
+      <p class="address" id="status-address" hidden></p>
     </div>
-    <button class="btn" id="toggle-server" hidden>Stop</button>
+    <label class="toggle" id="sharing-toggle-label" hidden>
+      <span class="toggle-text"></span>
+      <input type="checkbox" class="switch" id="sharing-toggle" aria-label="Share with your TV">
+    </label>
   </section>
 
-  <section class="card">
-    <div class="card-head">
-      <h2>Shared folders</h2>
-      <button class="btn" id="add-folder">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Add folder
-      </button>
+  <h2 class="group-title">Shared folders</h2>
+  <div class="group">
+    <div class="card row">
+      <span class="glyph row-icon" aria-hidden="true">&#xE8F4;</span>
+      <div class="row-text">
+        <div class="row-title">Add a folder</div>
+        <div class="row-desc">Your TV sees everything inside it, including subfolders</div>
+      </div>
+      <button class="btn accent" id="add-folder">Browse</button>
     </div>
-    <form class="add-form" id="add-form" hidden>
-      <input id="folder-path" placeholder="D:\Movies" aria-label="Folder to share" autocomplete="off">
-      <button class="btn primary" type="submit">Share</button>
-      <button class="btn ghost" type="button" id="cancel-add">Cancel</button>
+    <form class="card add-form" id="add-form" hidden>
+      <input id="folder-path" class="textbox" placeholder="D:\Movies" aria-label="Folder to share" autocomplete="off">
+      <button class="btn accent" type="submit">Share</button>
+      <button class="btn" type="button" id="cancel-add">Cancel</button>
     </form>
     <p class="error" id="folder-error" hidden></p>
-    <ul class="list" id="folder-list"></ul>
-  </section>
+    <div id="folder-list" class="group"></div>
+  </div>
 
-  <section class="card">
-    <h2>Streaming now</h2>
-    <ul class="list" id="stream-list"></ul>
-  </section>
+  <h2 class="group-title">Streaming now</h2>
+  <div id="stream-list" class="group"></div>
 
-  <section class="card">
-    <h2>Settings</h2>
-    <div class="setting">
-      <label for="friendly-name">Name shown on your TV</label>
-      <div class="name-field">
-        <span class="saved" id="name-saved" hidden>Saved</span>
-        <input id="friendly-name" maxlength="60" autocomplete="off">
+  <h2 class="group-title">Settings</h2>
+  <div class="group">
+    <div class="card row">
+      <span class="glyph row-icon" aria-hidden="true">&#xE7F4;</span>
+      <div class="row-text">
+        <label class="row-title" for="friendly-name">Name shown on your TV</label>
+        <div class="row-desc">How this laptop appears in VLC, Nova and Kodi</div>
       </div>
+      <span class="saved" id="name-saved" hidden><span class="glyph" aria-hidden="true">&#xE73E;</span> Saved</span>
+      <input id="friendly-name" class="textbox" maxlength="60" autocomplete="off">
     </div>
     <p class="error" id="settings-error" hidden></p>
-    <label class="setting">
-      <span>Keep laptop awake while streaming</span>
-      <input type="checkbox" class="switch" id="keep-awake">
+    <label class="card row">
+      <span class="glyph row-icon" aria-hidden="true">&#xE706;</span>
+      <span class="row-text">
+        <span class="row-title">Keep laptop awake while streaming</span>
+        <span class="row-desc">Stops the laptop sleeping in the middle of a movie</span>
+      </span>
+      <span class="toggle"><span class="toggle-text"></span><input type="checkbox" class="switch" id="keep-awake"></span>
     </label>
-    <label class="setting">
-      <span>Start with Windows</span>
-      <input type="checkbox" class="switch" id="start-with-windows">
+    <label class="card row">
+      <span class="glyph row-icon" aria-hidden="true">&#xE7E8;</span>
+      <span class="row-text">
+        <span class="row-title">Start with Windows</span>
+        <span class="row-desc">Starts hidden in the tray when you sign in</span>
+      </span>
+      <span class="toggle"><span class="toggle-text"></span><input type="checkbox" class="switch" id="start-with-windows"></span>
     </label>
-    <label class="setting">
-      <span>Keep sharing in the tray when the window is closed</span>
-      <input type="checkbox" class="switch" id="close-to-tray">
+    <label class="card row">
+      <span class="glyph row-icon" aria-hidden="true">&#xE70E;</span>
+      <span class="row-text">
+        <span class="row-title">Keep sharing in the tray when the window is closed</span>
+        <span class="row-desc">Your TV keeps playing after you close this window</span>
+      </span>
+      <span class="toggle"><span class="toggle-text"></span><input type="checkbox" class="switch" id="close-to-tray"></span>
     </label>
-  </section>
+  </div>
 
-  <footer class="muted small" id="footer"></footer>
+  <footer class="footer" id="footer"></footer>
 </main>
 <script src="/static/app.js"></script>
 </body>

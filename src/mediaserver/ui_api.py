@@ -18,6 +18,7 @@ from flask import Flask, Response, abort, jsonify, request
 
 from . import __version__, autostart
 from .library import folder_display_name
+from .theme import accent_css
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +96,9 @@ def create_ui_app(ctx, controller, tasks, token: str, window=None) -> Flask:
 
     @app.get("/")
     def index():
-        html = (WEB_DIR / "index.html").read_text(encoding="utf-8").replace("{{TOKEN}}", token)
+        html = ((WEB_DIR / "index.html").read_text(encoding="utf-8")
+                .replace("{{TOKEN}}", token)
+                .replace("{{ACCENT_CSS}}", accent_css()))
         return Response(html, mimetype="text/html")
 
     @app.get("/api/status")

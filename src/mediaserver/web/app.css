@@ -1,47 +1,64 @@
+/* Windows 11 look (WinUI / Fluent): the Settings app's layout, Segoe UI Variable,
+   Segoe Fluent Icons, and the user's own accent colour (set in a <style id="accent">
+   block by the app; the values below are Windows' default blue as a fallback). */
+
 :root {
   color-scheme: light dark;
-  --bg: #f5f5f4;
-  --card: #ffffff;
-  --text: #1c1c1a;
-  --muted: #6b6b66;
-  --border: rgba(0, 0, 0, 0.1);
-  --hover: rgba(0, 0, 0, 0.05);
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+  --accent-light: #005fb8;
+  --accent-dark: #60cdff;
+  --accent-text-light: #003e92;
+  --accent-text-dark: #99ebff;
+}
+
+:root {
+  --accent: var(--accent-light);
+  --accent-text: var(--accent-text-light);
   --on-accent: #ffffff;
-  --success: #16a34a;
-  --idle: #a8a29e;
-  --danger: #dc2626;
-  --warn-bg: #fef3c7;
-  --warn-border: #f2c56b;
-  --warn-text: #7c4a03;
-  --danger-bg: #fee2e2;
-  --danger-border: #f3a5a5;
-  --danger-text: #8f1d1d;
-  --track: rgba(0, 0, 0, 0.1);
-  --radius: 8px;
+  --bg: #f3f3f3;
+  --card: #fbfbfb;
+  --card-hover: #f6f6f6;
+  --card-stroke: rgba(0, 0, 0, 0.0578);
+  --text: rgba(0, 0, 0, 0.896);
+  --text-2: rgba(0, 0, 0, 0.606);
+  --text-3: rgba(0, 0, 0, 0.446);
+  --control: rgba(255, 255, 255, 0.7);
+  --control-hover: rgba(249, 249, 249, 0.5);
+  --control-stroke: rgba(0, 0, 0, 0.0578);
+  --control-stroke-bottom: rgba(0, 0, 0, 0.1622);
+  --subtle-hover: rgba(0, 0, 0, 0.0373);
+  --strong-stroke: rgba(0, 0, 0, 0.446);
+  --success: #0f7b0f;
+  --caution-bg: #fff4ce;
+  --caution-icon: #9d5d00;
+  --critical-bg: #fde7e9;
+  --critical-icon: #c42b1c;
+  --knob-on: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1c1b;
-    --card: #262625;
-    --text: #ececea;
-    --muted: #a3a39e;
-    --border: rgba(255, 255, 255, 0.12);
-    --hover: rgba(255, 255, 255, 0.06);
-    --accent: #3b82f6;
-    --accent-hover: #60a5fa;
-    --success: #22c55e;
-    --idle: #78716c;
-    --danger: #f87171;
-    --warn-bg: #3a2e10;
-    --warn-border: #6b5418;
-    --warn-text: #fcd679;
-    --danger-bg: #3b1717;
-    --danger-border: #6b2727;
-    --danger-text: #fca5a5;
-    --track: rgba(255, 255, 255, 0.14);
+    --accent: var(--accent-dark);
+    --accent-text: var(--accent-text-dark);
+    --on-accent: #000000;
+    --bg: #202020;
+    --card: #2b2b2b;
+    --card-hover: #323232;
+    --card-stroke: rgba(0, 0, 0, 0.1);
+    --text: #ffffff;
+    --text-2: rgba(255, 255, 255, 0.786);
+    --text-3: rgba(255, 255, 255, 0.544);
+    --control: rgba(255, 255, 255, 0.0605);
+    --control-hover: rgba(255, 255, 255, 0.0837);
+    --control-stroke: rgba(255, 255, 255, 0.0698);
+    --control-stroke-bottom: rgba(255, 255, 255, 0.093);
+    --subtle-hover: rgba(255, 255, 255, 0.0605);
+    --strong-stroke: rgba(255, 255, 255, 0.544);
+    --success: #6ccb5f;
+    --caution-bg: #433519;
+    --caution-icon: #fce100;
+    --critical-bg: #442726;
+    --critical-icon: #ff99a4;
+    --knob-on: #000000;
   }
 }
 
@@ -52,115 +69,175 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-.app { max-width: 760px; margin: 0 auto; padding: 20px 16px 24px; }
+.app { max-width: 1000px; margin: 0 auto; padding: 24px 32px 28px; }
 
-h1 { font-size: 17px; font-weight: 600; margin: 0; }
-h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--muted); }
+.glyph {
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  speak: never;
+  user-select: none;
+}
+
+.page-title {
+  font: 600 28px/36px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  margin: 4px 0 20px;
+}
+
+.group-title { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
+.secondary { color: var(--text-2); margin: 0; }
 p { margin: 0; }
-.muted { color: var(--muted); }
-.small { font-size: 12px; }
+
+/* -- cards and rows (Windows Settings "settings cards") ------------------- */
 
 .card {
   background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px 18px;
-  margin-bottom: 12px;
+  border: 1px solid var(--card-stroke);
+  border-radius: 6px;
 }
-.card > h2 { margin-bottom: 6px; }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+
+.group { display: flex; flex-direction: column; gap: 4px; }
+.group:empty { display: none; }
+
+.row {
+  display: flex; align-items: center; gap: 16px;
+  min-height: 68px; padding: 12px 16px 12px 20px;
+}
+label.row { cursor: pointer; }
+label.row:hover, .row.hoverable:hover { background: var(--card-hover); }
+.row-icon { font-size: 20px; width: 20px; color: var(--text); flex: none; }
+.row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row-title { font-size: 14px; line-height: 20px; }
+.row-desc { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.row-meta { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.row-meta.bad { color: var(--critical-icon); }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.empty .row-title { color: var(--text-2); }
+.row .actions { display: flex; gap: 4px; flex: none; }
+
+/* -- status ("hero") card ------------------------------------------------- */
+
+.hero { display: flex; align-items: center; gap: 20px; padding: 20px 20px 20px 24px; }
+.hero-icon {
+  width: 56px; height: 56px; border-radius: 50%; flex: none;
+  display: grid; place-items: center;
+  background: var(--subtle-hover); color: var(--text-3);
+  transition: background 0.2s, color 0.2s;
+}
+.hero-icon .glyph { font-size: 26px; }
+.hero-icon.on { background: var(--accent); color: var(--on-accent); }
+.hero-icon.bad { background: var(--critical-bg); color: var(--critical-icon); }
+.hero-text { flex: 1; min-width: 0; }
+.hero-title { font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 2px; }
+.address {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
+  font-size: 12px; color: var(--text-2);
+}
+.address .glyph { font-size: 12px; color: var(--accent-text); }
+
+/* -- buttons -------------------------------------------------------------- */
 
 .btn {
-  display: inline-flex; align-items: center; gap: 6px;
-  font: inherit; font-size: 13px; color: var(--text);
-  background: transparent; border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 6px 12px; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 32px; padding: 5px 12px; flex: none;
+  font: inherit; color: var(--text); white-space: nowrap; cursor: pointer;
+  background: var(--control);
+  border: 1px solid var(--control-stroke); border-bottom-color: var(--control-stroke-bottom);
+  border-radius: 4px;
 }
-.btn:hover { background: var(--hover); }
-.btn:active { transform: scale(0.98); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.btn.primary:hover { background: var(--accent-hover); }
-.btn.ghost { border-color: transparent; }
-.btn.icon-only { padding: 6px; }
-.btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-.icon {
-  width: 16px; height: 16px; flex: none;
-  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-}
-
-input:not([type]), input[type="text"] {
-  font: inherit; color: var(--text); background: transparent;
-  border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 6px 10px; min-width: 0;
+.btn:hover { background: var(--control-hover); }
+.btn:active { color: var(--text-2); }
+.btn.accent { background: var(--accent); color: var(--on-accent); border-color: transparent; min-width: 96px; }
+.btn.accent:hover { background: color-mix(in srgb, var(--accent) 90%, transparent); }
+.btn.accent:active { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn.subtle { background: transparent; border-color: transparent; padding: 0; width: 32px; height: 32px; }
+.btn.subtle:hover { background: var(--subtle-hover); }
+.btn.subtle .glyph { font-size: 16px; }
+.btn:focus-visible, .switch:focus-visible, .textbox:focus-visible {
+  outline: 2px solid var(--text); outline-offset: 1px;
 }
 
-/* status */
-.status-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.status-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); margin-top: 7px; flex: none; }
-.dot.on { background: var(--success); }
-.dot.bad { background: var(--danger); }
+/* -- text box -------------------------------------------------------------- */
 
-/* banners */
-.banner {
-  border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px;
-  border: 1px solid var(--warn-border); background: var(--warn-bg); color: var(--warn-text);
+.textbox {
+  font: inherit; color: var(--text); min-height: 32px; padding: 5px 11px;
+  width: 260px; min-width: 0;
+  background: var(--control);
+  border: 1px solid var(--control-stroke); border-bottom: 1px solid var(--strong-stroke);
+  border-radius: 4px; outline: none;
 }
-.banner.danger { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }
-.banner-row { display: flex; align-items: center; gap: 10px; }
-.banner-row > span { flex: 1; }
-.banner .btn { color: inherit; border-color: currentColor; }
-.banner ol { margin: 10px 0 4px; padding-left: 20px; }
-.banner li { margin: 4px 0; }
+.textbox:hover { background: var(--control-hover); }
+.textbox:focus { border-bottom: 2px solid var(--accent); padding-bottom: 4px; background: var(--card); }
+.textbox:focus-visible { outline: none; }
+.textbox::placeholder { color: var(--text-3); }
 
-/* lists */
-.list { list-style: none; margin: 0; padding: 0; }
-.list > li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
-.list > li:first-child { border-top: none; }
-.list > li.empty { color: var(--muted); }
-.grow { flex: 1; min-width: 0; }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-title { font-weight: 500; }
-.count { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.count.bad { color: var(--danger); }
-.list .icon.lead { width: 18px; height: 18px; color: var(--muted); }
+.add-form { display: flex; gap: 8px; padding: 12px 16px; }
+.add-form .textbox { flex: 1; width: auto; }
 
-.progress { height: 4px; border-radius: 2px; background: var(--track); margin-top: 6px; overflow: hidden; }
-.progress > div { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.4s; }
-.paused .progress > div { background: var(--idle); }
+.saved { display: inline-flex; align-items: center; gap: 4px; color: var(--success); font-size: 12px; }
+.error { color: var(--critical-icon); font-size: 12px; margin: 2px 4px 4px; }
 
-.add-form { display: flex; gap: 8px; margin: 8px 0; }
-.add-form input { flex: 1; }
+/* -- toggle switch (WinUI ToggleSwitch, with its "On"/"Off" label) -------- */
 
-.error { color: var(--danger); font-size: 13px; margin: 6px 0; }
-
-/* settings */
-.setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); cursor: default; }
-.card > h2 + .setting { border-top: none; }
-.name-field { display: flex; align-items: center; gap: 10px; }
-.name-field input { width: 240px; }
-.saved { color: var(--success); font-size: 12px; }
+.toggle { display: inline-flex; align-items: center; gap: 12px; flex: none; cursor: pointer; }
+.toggle-text { min-width: 22px; text-align: right; }
+.toggle-text::before { content: "Off"; }
+.toggle:has(.switch:checked) .toggle-text::before { content: "On"; }
 
 .switch {
-  appearance: none; -webkit-appearance: none; flex: none; cursor: pointer;
-  width: 36px; height: 20px; border-radius: 10px; margin: 0;
-  background: var(--track); position: relative; transition: background 0.15s;
+  appearance: none; -webkit-appearance: none; margin: 0; flex: none; cursor: pointer;
+  position: relative; width: 40px; height: 20px; border-radius: 10px;
+  background: var(--control); border: 1px solid var(--strong-stroke);
+  transition: background 0.1s, border-color 0.1s;
 }
 .switch::after {
-  content: ""; position: absolute; top: 2px; left: 2px;
-  width: 16px; height: 16px; border-radius: 50%; background: #fff;
-  transition: transform 0.15s; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 12px; height: 12px; border-radius: 50%; background: var(--text-2);
+  transition: transform 0.15s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.1s, height 0.1s, top 0.1s, left 0.1s;
 }
-.switch:checked { background: var(--accent); }
-.switch:checked::after { transform: translateX(16px); }
+.switch:hover::after { width: 14px; height: 14px; top: 2px; left: 2px; }
+.switch:checked { background: var(--accent); border-color: var(--accent); }
+.switch:checked::after { background: var(--knob-on); transform: translateX(20px); }
+.switch:checked:hover::after { transform: translateX(18px); }
+.switch:disabled { opacity: 0.5; cursor: default; }
 
-footer { text-align: center; padding-top: 4px; }
+/* -- progress bar (WinUI: a thin line with a 3px indicator) --------------- */
 
-@media (max-width: 520px) {
-  .name-field input { width: 160px; }
-  .status-card { flex-wrap: wrap; }
+.progress { position: relative; height: 3px; margin-top: 8px; }
+.progress::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 1px; height: 1px; background: var(--strong-stroke);
+}
+.progress > div {
+  position: relative; height: 3px; border-radius: 2px; background: var(--accent); transition: width 0.4s;
+}
+.paused .progress > div { background: var(--text-3); }
+
+/* -- info bars (WinUI InfoBar) -------------------------------------------- */
+
+#banners { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+#banners:empty { display: none; }
+.infobar {
+  display: flex; gap: 12px; padding: 13px 16px; border-radius: 6px;
+  background: var(--caution-bg); border: 1px solid var(--card-stroke);
+}
+.infobar.critical { background: var(--critical-bg); }
+.infobar > .glyph { font-size: 16px; margin-top: 2px; color: var(--caution-icon); }
+.infobar.critical > .glyph { color: var(--critical-icon); }
+.infobar-body { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.infobar-row { display: flex; align-items: center; gap: 12px; }
+.infobar-row > span { flex: 1; }
+.infobar ol { margin: 0; padding-left: 20px; }
+.infobar li { margin: 6px 0; }
+
+.footer { color: var(--text-2); font-size: 12px; margin-top: 24px; text-align: center; }
+
+@media (max-width: 560px) {
+  .app { padding: 16px; }
+  .textbox { width: 160px; }
+  .hero { flex-wrap: wrap; }
 }

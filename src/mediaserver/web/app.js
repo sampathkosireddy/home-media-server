@@ -11,21 +11,18 @@ const lastRendered = {};
 
 // -- helpers ---------------------------------------------------------------
 
-const ICONS = {
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  x: '<path d="M18 6 6 18M6 6l12 12"/>',
-  play: '<path d="M7 4v16l13-8z"/>',
-  alert: '<path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
-  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+// Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets (Windows 10) code points.
+const GLYPHS = {
+  folder: 0xE8B7, open: 0xE838, remove: 0xE711, video: 0xE714, pause: 0xE769,
+  warning: 0xE7BA, error: 0xE783, tv: 0xE7F4, wifi: 0xE701, empty: 0xE946,
 };
 
-function icon(name, extraClass = "") {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", `icon ${extraClass}`.trim());
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = ICONS[name];
-  return svg;
+function glyph(name, extraClass = "") {
+  const node = document.createElement("span");
+  node.className = `glyph ${extraClass}`.trim();
+  node.setAttribute("aria-hidden", "true");
+  node.textContent = String.fromCodePoint(GLYPHS[name]);
+  return node;
 }
 
 // Builds DOM nodes; strings become text nodes, so file names can't inject HTML.
@@ -81,8 +78,10 @@ function render() {
 }
 
 function banner(kind, text, ...extra) {
-  return el("div", { class: `banner ${kind}` },
-    el("div", { class: "banner-row" }, icon("alert"), el("span", {}, text), ...extra));
+  const critical = kind === "danger";
+  return el("div", { class: critical ? "infobar critical" : "infobar", role: critical ? "alert" : "status" },
+    glyph(critical ? "error" : "warning"),
+    el("div", { class: "infobar-body" }, el("div", { class: "infobar-row" }, el("span", {}, text), ...extra)));
 }
 
 function renderBanners() {
@@ -99,7 +98,7 @@ function renderBanners() {
       el("button", { class: "btn", onclick: () => { showFirewallSteps = !showFirewallSteps; renderBanners(); } },
         showFirewallSteps ? "Hide steps" : "How to fix"));
     if (showFirewallSteps) {
-      blocked.append(el("ol", {},
+      blocked.lastChild.append(el("ol", {},
         el("li", {}, el("button", { class: "btn", onclick: () => api("POST", "/api/open-firewall-settings") },
           "Open firewall settings")),
         el("li", {}, "Click “Change settings”."),
@@ -120,7 +119,7 @@ function renderBanners() {
       el("button", { class: "btn", onclick: () => { showFixSteps = !showFixSteps; renderBanners(); } },
         showFixSteps ? "Hide steps" : "How to fix"));
     if (showFixSteps) {
-      warning.append(el("ol", {},
+      warning.lastChild.append(el("ol", {},
         el("li", {}, el("button", { class: "btn", onclick: () => api("POST", "/api/open-network-settings") },
           "Open Wi-Fi settings")),
         el("li", {}, `Click \u201c${name} properties\u201d.`),
@@ -137,28 +136,28 @@ function renderStatus() {
   const s = state;
   const ip = (s.network || {}).ip;
   if (!changed("status", [s.running, s.error, s.name, ip, s.port])) return;
-  const dot = $("status-dot");
-  const button = $("toggle-server");
-  button.hidden = false;
+  const iconBox = $("status-icon");
+  const toggle = $("sharing-toggle");
+  $("sharing-toggle-label").hidden = false;
+  toggle.checked = s.running;
+  const address = $("status-address");
   if (s.running) {
-    dot.className = "dot on";
-    $("status-title").textContent = "Running";
+    iconBox.className = "hero-icon on";
+    $("status-title").textContent = "Sharing with your TV";
     $("status-hint").textContent =
-      `On your TV, find \u201c${s.name}\u201d under Local network in VLC, or Network in Nova.`;
-    $("status-address").textContent = ip ? `${ip} \u00b7 port ${s.port}` : "";
-    button.textContent = "Stop";
+      `On your TV, find “${s.name}” under Local network in VLC, or Network in Nova.`;
+    address.replaceChildren(glyph("wifi"), `${ip || "No network"} · port ${s.port}`);
+    address.hidden = false;
   } else if (s.error) {
-    dot.className = "dot bad";
+    iconBox.className = "hero-icon bad";
     $("status-title").textContent = "Couldn't start sharing";
-    $("status-hint").textContent = "See the message above.";
-    $("status-address").textContent = "";
-    button.textContent = "Try again";
+    $("status-hint").textContent = "See the message above, then turn sharing on to try again.";
+    address.hidden = true;
   } else {
-    dot.className = "dot";
-    $("status-title").textContent = "Stopped";
-    $("status-hint").textContent = "Your TV can't see this laptop until you start sharing.";
-    $("status-address").textContent = "";
-    button.textContent = "Start";
+    iconBox.className = "hero-icon";
+    $("status-title").textContent = "Sharing is off";
+    $("status-hint").textContent = "Your TV can't see this laptop until you turn sharing on.";
+    address.hidden = true;
   }
 }
 
@@ -171,27 +170,23 @@ function fileCountLabel(folder) {
 function renderFolders() {
   const folders = state.folders;
   if (!changed("folders", folders)) return;
-  const list = $("folder-list");
-  if (!folders.length) {
-    list.replaceChildren(el("li", { class: "empty" }, "Add a folder to share it with your TV."));
-    return;
-  }
-  list.replaceChildren(...folders.map((f) => el("li", {},
-    icon("folder", "lead"),
-    el("div", { class: "grow" },
+  $("folder-list").replaceChildren(...folders.map((f) => el("div", { class: "card row" },
+    glyph("folder", "row-icon"),
+    el("div", { class: "row-text" },
       el("div", { class: "row-title ellipsis" }, f.name),
-      el("div", { class: "muted small ellipsis", title: f.path }, f.path)),
-    el("span", { class: f.exists ? "count" : "count bad" }, fileCountLabel(f)),
-    el("button", {
-      class: "btn ghost icon-only", title: "Open in File Explorer",
-      "aria-label": `Open ${f.name} in File Explorer`,
-      onclick: () => api("POST", "/api/open-folder", { path: f.path }).catch((e) => showError("folder-error", e.message)),
-    }, icon("open")),
-    el("button", {
-      class: "btn ghost icon-only", title: "Stop sharing this folder",
-      "aria-label": `Stop sharing ${f.name}`,
-      onclick: () => removeFolder(f.path),
-    }, icon("x")),
+      el("div", { class: "row-desc ellipsis", title: f.path }, f.path)),
+    el("span", { class: f.exists ? "row-meta" : "row-meta bad" }, fileCountLabel(f)),
+    el("div", { class: "actions" },
+      el("button", {
+        class: "btn subtle", title: "Open in File Explorer",
+        "aria-label": `Open ${f.name} in File Explorer`,
+        onclick: () => api("POST", "/api/open-folder", { path: f.path }).catch((e) => showError("folder-error", e.message)),
+      }, glyph("open")),
+      el("button", {
+        class: "btn subtle", title: "Stop sharing this folder",
+        "aria-label": `Stop sharing ${f.name}`,
+        onclick: () => removeFolder(f.path),
+      }, glyph("remove"))),
   )));
 }
 
@@ -200,21 +195,25 @@ function renderStreams() {
   if (!changed("streams", streams)) return;
   const list = $("stream-list");
   if (!streams.length) {
-    list.replaceChildren(el("li", { class: "empty" }, "Nothing is playing right now."));
+    list.replaceChildren(el("div", { class: "card row empty" },
+      glyph("tv", "row-icon"),
+      el("div", { class: "row-text" },
+        el("div", { class: "row-title" }, "Nothing is playing right now"),
+        el("div", { class: "row-desc" }, "Anything your TV plays from this laptop shows up here"))));
     return;
   }
   list.replaceChildren(...streams.map((s) => {
     const pct = Math.round(s.progress * 100);
     const progress = el("div", { class: "progress" }, el("div", {}));
     progress.firstChild.style.width = `${pct}%`;
-    return el("li", { class: s.active ? "" : "paused" },
-      icon("play", "lead"),
-      el("div", { class: "grow" },
+    return el("div", { class: s.active ? "card row" : "card row paused" },
+      glyph(s.active ? "video" : "pause", "row-icon"),
+      el("div", { class: "row-text" },
         el("div", { class: "row-title ellipsis", title: s.file }, s.file),
-        el("div", { class: "muted small ellipsis" },
-          `${s.device} \u00b7 ${s.player}${s.active ? "" : " \u00b7 paused or stopped"}`),
+        el("div", { class: "row-desc ellipsis" },
+          `${s.device} · ${s.player}${s.active ? "" : " · paused or stopped"}`),
         progress),
-      el("span", { class: "count", title: "Roughly how far into the file" }, `~${pct}%`));
+      el("span", { class: "row-meta", title: "Roughly how far into the file" }, `${pct}%`));
   }));
 }
 
@@ -231,8 +230,8 @@ function renderFooter() {
   const s = state;
   const ip = (s.network || {}).ip;
   const parts = [`Home Media Server ${s.version}`];
-  if (s.running && ip) parts.push(`media address http://${ip}:${s.port}/`);
-  if (s.keeping_awake) parts.push("keeping this laptop awake");
+  if (s.running && ip) parts.push(`Media address http://${ip}:${s.port}/`);
+  if (s.keeping_awake) parts.push("Keeping this laptop awake");
   $("footer").textContent = parts.join(" \u00b7 ");
 }
 
@@ -322,13 +321,19 @@ async function saveSettings(changes) {
   }
 }
 
-$("toggle-server").addEventListener("click", async () => {
+$("sharing-toggle").addEventListener("change", async (event) => {
   if (!state) return;
+  const toggle = event.target;
+  toggle.disabled = true;
   try {
-    state = await api("POST", "/api/server", { action: state.running ? "stop" : "start" });
+    state = await api("POST", "/api/server", { action: toggle.checked ? "start" : "stop" });
+    lastRendered.status = null;
     render();
   } catch (e) {
+    toggle.checked = state.running;
     showError("folder-error", e.message);
+  } finally {
+    toggle.disabled = false;
   }
 });
 
