@@ -33,24 +33,28 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,29 +73,58 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.sampathkosireddy.homemediaserver.AppRelease
 import io.github.sampathkosireddy.homemediaserver.AppSettings
 import io.github.sampathkosireddy.homemediaserver.AppState
 import io.github.sampathkosireddy.homemediaserver.R
+import io.github.sampathkosireddy.homemediaserver.VideoAccess
 import io.github.sampathkosireddy.homemediaserver.server.StreamSession
+import kotlinx.coroutines.launch
 
-/** A shared folder as the Folders tab shows it. [name] is null if the folder is gone. */
-data class FolderUi(val key: String, val name: String?, val location: String?)
+/**
+ * A shared folder as the Folders tab shows it. [name] is null if the folder
+ * is gone. The Download folder ([isDownloads]) depends on [videoAccess].
+ */
+data class FolderUi(
+    val key: String,
+    val name: String?,
+    val location: String?,
+    val isDownloads: Boolean = false,
+    val videoAccess: VideoAccess = VideoAccess.ALL,
+)
 
 data class UiState(
     val status: AppState.Status,
     val deviceName: String,
     val folders: List<FolderUi>,
     val version: String,
+    val update: UpdateUi = UpdateUi(),
+)
+
+/** What the update check knows. [available] is set only when it's newer than the installed version. */
+data class UpdateUi(
+    val available: AppRelease? = null,
+    val upToDate: Boolean = false,
+    val checking: Boolean = false,
+    val autoCheck: Boolean = true,
 )
 
 class UiActions(
     val onStart: () -> Unit = {},
     val onStop: () -> Unit = {},
+    /** Opens the folder picker. */
     val onAddFolder: () -> Unit = {},
+    /** Adds the Download folder, asking for video access first if needed. */
+    val onAddDownloads: () -> Unit = {},
+    val onFixVideoAccess: () -> Unit = {},
     val onRemoveFolder: (String) -> Unit = {},
     val onRename: (String) -> Unit = {},
     val onOpenAppSettings: () -> Unit = {},
     val onOpenSource: () -> Unit = {},
+    /** Downloads the newer version. */
+    val onGetUpdate: () -> Unit = {},
+    val onCheckUpdates: () -> Unit = {},
+    val onAutoCheckChange: (Boolean) -> Unit = {},
 )
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
@@ -103,6 +137,18 @@ enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
 @Composable
 fun AppContent(state: UiState, actions: UiActions, initialTab: Tab = Tab.SHARE) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    // The folder picker can't choose Download, so offer it separately until it's added.
+    val startAdding = if (state.folders.any { it.isDownloads }) actions.onAddFolder else ({ choosing = true })
+    if (choosing) {
+        AddFolderSheet(
+            onDownloads = actions.onAddDownloads,
+            onChooseFolder = actions.onAddFolder,
+            onDismiss = { choosing = false },
+        )
+    }
+    var helping by rememberSaveable { mutableStateOf(false) }
+    if (helping) Sheet(onDismiss = { helping = false }) { HowToWatch(state.deviceName) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -136,7 +182,7 @@ fun AppContent(state: UiState, actions: UiActions, initialTab: Tab = Tab.SHARE) 
         floatingActionButton = {
             if (tab == Tab.FOLDERS && state.folders.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = actions.onAddFolder,
+                    onClick = startAdding,
                     icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
                     text = { Text("Add folder") },
                 )
@@ -145,9 +191,9 @@ fun AppContent(state: UiState, actions: UiActions, initialTab: Tab = Tab.SHARE) 
     ) { padding ->
         Crossfade(targetState = tab, label = "tab") { current ->
             when (current) {
-                Tab.SHARE -> ShareTab(state, actions, padding, onAddFolders = { tab = Tab.FOLDERS })
-                Tab.FOLDERS -> FoldersTab(state.folders, actions, padding)
-                Tab.SETTINGS -> SettingsTab(state, actions, padding)
+                Tab.SHARE -> ShareTab(state, actions, padding, onAddFolders = { tab = Tab.FOLDERS }, onHowToWatch = { helping = true })
+                Tab.FOLDERS -> FoldersTab(state.folders, actions, padding, onAdd = startAdding)
+                Tab.SETTINGS -> SettingsTab(state, actions, padding, onHowToWatch = { helping = true })
             }
         }
     }
@@ -156,7 +202,13 @@ fun AppContent(state: UiState, actions: UiActions, initialTab: Tab = Tab.SHARE) 
 // -- Share tab -------------------------------------------------------------
 
 @Composable
-private fun ShareTab(state: UiState, actions: UiActions, padding: PaddingValues, onAddFolders: () -> Unit) {
+private fun ShareTab(
+    state: UiState,
+    actions: UiActions,
+    padding: PaddingValues,
+    onAddFolders: () -> Unit,
+    onHowToWatch: () -> Unit,
+) {
     val status = state.status
     val noFolders = state.folders.isEmpty()
     val waitingForWifi = status.running && status.address == null
@@ -188,31 +240,47 @@ private fun ShareTab(state: UiState, actions: UiActions, padding: PaddingValues,
         Spacer(Modifier.height(6.dp))
         Text(
             when {
-                !status.running -> "Tap the button so your TV can see this phone's folders."
-                waitingForWifi -> "Connect this phone to the same Wi-Fi as your TV."
-                else -> "Your TV can find this phone as “${state.deviceName}”."
+                !status.running -> "Watch this phone's videos on your TV"
+                waitingForWifi -> "Join the same Wi-Fi as your TV"
+                else -> "Shows on your TV as “${state.deviceName}”"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         if (visible && status.address != null) {
             Spacer(Modifier.height(14.dp))
             AddressChip(status.address)
         }
-        val problem = when {
-            noFolders -> "Add a folder so your TV has something to show."
-            !status.running -> status.error  // e.g. sharing couldn't start
+        // One short line plus a button that fixes it.
+        val problem: Triple<String, String, () -> Unit>? = when {
+            noFolders -> Triple("No folders shared yet", "Add", onAddFolders)
+            !status.running && status.error != null -> Triple(status.error, "Try again", actions.onStart)
             else -> null
         }
         if (problem != null) {
             Spacer(Modifier.height(20.dp))
-            WarningBanner(problem, actionLabel = if (noFolders) "Add folder" else null, onAction = onAddFolders)
+            Banner(problem.first, problem.second, problem.third)
         }
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Now playing", Modifier.fillMaxWidth())
-        NowPlaying(status.streams, state.deviceName, sharing = status.running, visible = visible)
-        Spacer(Modifier.height(24.dp))
+        state.update.available?.let {
+            Spacer(Modifier.height(if (problem != null) 12.dp else 20.dp))
+            Banner("Version ${it.version} is available", "Download", actions.onGetUpdate, info = true)
+        }
+        // What's playing only matters once the TV can reach the phone.
+        if (visible || status.streams.isNotEmpty()) {
+            Spacer(Modifier.height(28.dp))
+            SectionLabel("Now playing", Modifier.fillMaxWidth())
+            NowPlaying(status.streams)
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onHowToWatch) {
+            Icon(painterResource(R.drawable.ic_help), null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("How to watch on your TV")
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -226,10 +294,14 @@ private fun ShareButton(
     warningContent: Color = Color(0xFF3D2600),
 ) {
     val scheme = MaterialTheme.colorScheme
-    // The brand blue in both light and dark mode, so white stays readable on it.
+    // Off is pale blue in light mode, but grey in dark mode, where the dark
+    // theme's blue container looks too much like "sharing".
+    val dark = scheme.surface.luminance() < 0.5f
+    val offFill = if (dark) scheme.surfaceContainerHighest else scheme.primaryContainer
+    // Sharing is the brand blue in both modes, so white stays readable on it.
     val fill by animateColorAsState(
         when {
-            !sharing -> scheme.primaryContainer
+            !sharing -> offFill
             warning -> warningFill
             else -> Color(0xFF2563EB)
         },
@@ -304,35 +376,33 @@ private fun AddressChip(address: String) {
     }
 }
 
+/** One short line and the button that deals with it: a warning (amber) or, with [info], news (blue). */
 @Composable
-private fun WarningBanner(text: String, actionLabel: String?, onAction: () -> Unit) {
+private fun Banner(text: String, actionLabel: String, onAction: () -> Unit, info: Boolean = false) {
     val status = LocalStatusColors.current
-    Surface(shape = RoundedCornerShape(16.dp), color = status.warnContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(20.dp), tint = status.warn)
+    val scheme = MaterialTheme.colorScheme
+    val container = if (info) scheme.primaryContainer else status.warnContainer
+    val content = if (info) scheme.onPrimaryContainer else status.onWarnContainer
+    val iconTint = if (info) scheme.onPrimaryContainer else status.warn
+    Surface(shape = RoundedCornerShape(16.dp), color = container, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(if (info) R.drawable.ic_update else R.drawable.ic_warning), null, Modifier.size(20.dp), tint = iconTint)
             Spacer(Modifier.width(12.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = status.onWarnContainer, modifier = Modifier.weight(1f))
-            if (actionLabel != null) TextButton(onClick = onAction) { Text(actionLabel, color = status.onWarnContainer) }
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = content, modifier = Modifier.weight(1f),
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onAction) { Text(actionLabel, color = content, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
 
 @Composable
-private fun NowPlaying(streams: List<StreamSession>, deviceName: String, sharing: Boolean, visible: Boolean) {
+private fun NowPlaying(streams: List<StreamSession>) {
     Group {
         if (streams.isEmpty()) {
             ListItem(
                 leadingContent = { IconTile(R.drawable.ic_tv) },
                 headlineContent = { Text("Nothing playing", fontWeight = FontWeight.Medium) },
-                supportingContent = {
-                    Text(
-                        when {
-                            visible -> "On your TV, open VLC, Nova or Kodi and look for “$deviceName” under UPnP or Local network."
-                            sharing -> "Once this phone is on Wi-Fi, open VLC, Nova or Kodi on your TV."
-                            else -> "Start sharing, then open VLC, Nova or Kodi on your TV."
-                        },
-                    )
-                },
+                supportingContent = { Text("Start a video from your TV", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
         }
@@ -381,10 +451,11 @@ private fun StreamRow(s: StreamSession) {
 // -- Folders tab -----------------------------------------------------------
 
 @Composable
-private fun FoldersTab(folders: List<FolderUi>, actions: UiActions, padding: PaddingValues) {
-    var removing by remember { mutableStateOf<FolderUi?>(null) }
+private fun FoldersTab(folders: List<FolderUi>, actions: UiActions, padding: PaddingValues, onAdd: () -> Unit) {
+    // By key, so the sheet follows the folder as its state changes (e.g. after allowing access).
+    var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     if (folders.isEmpty()) {
-        EmptyFolders(actions.onAddFolder, padding)
+        EmptyFolders(onAdd, padding)
     } else {
         Column(
             Modifier
@@ -393,54 +464,201 @@ private fun FoldersTab(folders: List<FolderUi>, actions: UiActions, padding: Pad
                 .padding(padding)
                 .padding(horizontal = 20.dp),
         ) {
-            Text(
-                "Your TV sees these folders and everything inside them.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 16.dp),
-            )
+            Spacer(Modifier.height(8.dp))
             Group {
                 folders.forEachIndexed { i, f ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    val missing = f.name == null
-                    ListItem(
-                        leadingContent = {
-                            IconTile(
-                                R.drawable.ic_folder,
-                                container = if (missing) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                                tint = if (missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        headlineContent = {
-                            Text(f.name ?: "Folder unavailable", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        },
-                        supportingContent = {
-                            if (missing) {
-                                Text("It was moved or access was removed. Remove it and add it again.", color = MaterialTheme.colorScheme.error)
-                            } else {
-                                Text(f.location ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        },
-                        trailingContent = {
-                            IconButton(onClick = { removing = f }) {
-                                Icon(painterResource(R.drawable.ic_close), contentDescription = "Remove ${f.name ?: "folder"}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    FolderRow(f) { openKey = f.key }
                 }
             }
             Spacer(Modifier.height(96.dp))  // room for the Add folder button
         }
     }
-    removing?.let { f ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Stop sharing “${f.name ?: "this folder"}”?") },
-            text = { Text("Your TV won't see this folder any more. Nothing is deleted from your phone.") },
-            confirmButton = { TextButton(onClick = { actions.onRemoveFolder(f.key); removing = null }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+    folders.firstOrNull { it.key == openKey }?.let { f ->
+        val close = { openKey = null }
+        Sheet(onDismiss = close) { hide ->
+            FolderDetails(
+                f,
+                onFix = { hide { actions.onFixVideoAccess() } },
+                onRemove = { hide { actions.onRemoveFolder(f.key) } },
+            )
+        }
+    }
+}
+
+private enum class Tone { OK, WARN, ERROR }
+
+/** What's wrong with a folder: a short line for its row, and the full story for its sheet. */
+private data class FolderProblem(val tone: Tone, val short: String, val detail: String, val fix: String?)
+
+private fun FolderUi.problem(): FolderProblem? = when {
+    isDownloads && videoAccess == VideoAccess.NONE -> FolderProblem(Tone.ERROR, "No access to videos",
+        "Your TV can't see Download until you allow access to your videos.", "Allow access")
+    isDownloads && videoAccess == VideoAccess.SELECTED -> FolderProblem(Tone.WARN, "Only videos you picked",
+        "Your TV sees only the videos you picked. Allow all videos to share the whole folder.", "Allow all videos")
+    name == null -> FolderProblem(Tone.ERROR, "Moved, or access removed",
+        "This folder was moved or deleted, or Android took back access to it. Remove it, then add it again.", null)
+    else -> null
+}
+
+@Composable
+private fun toneColors(tone: Tone): Pair<Color, Color> {
+    val scheme = MaterialTheme.colorScheme
+    val status = LocalStatusColors.current
+    return when (tone) {
+        Tone.OK -> scheme.primaryContainer to scheme.primary
+        Tone.WARN -> status.warnContainer to status.warn
+        Tone.ERROR -> scheme.errorContainer to scheme.error
+    }
+}
+
+private val FolderUi.icon: Int get() = if (isDownloads) R.drawable.ic_download else R.drawable.ic_folder
+private val FolderUi.title: String get() = name ?: "Folder unavailable"
+
+@Composable
+private fun FolderRow(f: FolderUi, onClick: () -> Unit) {
+    val problem = f.problem()
+    val (container, tint) = toneColors(problem?.tone ?: Tone.OK)
+    Surface(onClick = onClick, color = Color.Transparent) {
+        ListItem(
+            leadingContent = { IconTile(f.icon, container, tint) },
+            headlineContent = { Text(f.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = {
+                Text(problem?.short ?: f.location.orEmpty(), color = if (problem != null) tint else Color.Unspecified,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
+/** A folder's sheet: what the TV sees, what's wrong and how to fix it, and Remove. */
+@Composable
+private fun FolderDetails(f: FolderUi, onFix: () -> Unit, onRemove: () -> Unit) {
+    val problem = f.problem()
+    val (container, tint) = toneColors(problem?.tone ?: Tone.OK)
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(f.icon, container, tint)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(f.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                f.location?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            problem?.detail ?: if (f.isDownloads) "Your TV sees the videos in Download and the folders inside it."
+            else "Your TV sees everything inside this folder.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (problem != null) tint else MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(24.dp))
+        problem?.fix?.let { label ->
+            Button(onClick = onFix, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(label) }
+            Spacer(Modifier.height(8.dp))
+        }
+        OutlinedButton(onClick = onRemove, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text("Remove from TV", color = MaterialTheme.colorScheme.error)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Nothing is deleted from your phone",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** A bottom sheet that slides away before running an action ([hide]). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Sheet(onDismiss: () -> Unit, content: @Composable (hide: (then: () -> Unit) -> Unit) -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val hide: (() -> Unit) -> Unit = { then ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss(); then() }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        content(hide)
+    }
+}
+
+/** Steps for finding the phone in a TV player. */
+@Composable
+private fun HowToWatch(deviceName: String) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+        Text("Watch on your TV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(20.dp))
+        listOf(
+            "Turn on sharing in this app",
+            "On your TV, open VLC, Nova or Kodi",
+            "Go to UPnP or Local network",
+            "Pick “$deviceName”",
+        ).forEachIndexed { i, step ->
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.width(16.dp))
+                Text(step, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Your phone and TV must be on the same Wi-Fi.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Asked on "Add folder": the Download folder (which the folder picker can't choose) or any other folder. */
+@Composable
+private fun AddFolderSheet(onDownloads: () -> Unit, onChooseFolder: () -> Unit, onDismiss: () -> Unit) {
+    // Slide the sheet away first, then open the picker or permission prompt.
+    Sheet(onDismiss) { hide ->
+        AddFolderOptions(onDownloads = { hide(onDownloads) }, onChooseFolder = { hide(onChooseFolder) })
+    }
+}
+
+@Composable
+private fun AddFolderOptions(onDownloads: () -> Unit, onChooseFolder: () -> Unit) {
+    Column(Modifier.padding(bottom = 24.dp)) {
+        Text(
+            "Add to your TV",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+        )
+        AddOption(R.drawable.ic_download, "Download folder", "Videos you've downloaded", onDownloads)
+        AddOption(R.drawable.ic_folder, "Another folder", "Movies, Camera, SD card and more", onChooseFolder)
+    }
+}
+
+@Composable
+private fun AddOption(@DrawableRes icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = Color.Transparent) {
+        ListItem(
+            leadingContent = { IconTile(icon, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary) },
+            headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+            supportingContent = { Text(subtitle) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
     }
 }
@@ -465,7 +683,7 @@ private fun EmptyFolders(onAdd: () -> Unit, padding: PaddingValues) {
         Text("No folders yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Add the folder that holds your movies, such as Movies, or a folder inside Download.",
+            "Add Download, or any folder with your videos.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -482,7 +700,7 @@ private fun EmptyFolders(onAdd: () -> Unit, padding: PaddingValues) {
 // -- Settings tab ----------------------------------------------------------
 
 @Composable
-private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValues) {
+private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValues, onHowToWatch: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -491,31 +709,39 @@ private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValu
             .padding(padding)
             .padding(horizontal = 20.dp),
     ) {
-        SectionLabel("On your TV")
+        SectionLabel("Sharing")
         Group {
             SettingRow(R.drawable.ic_tv, "Name on your TV", state.deviceName, trailing = R.drawable.ic_edit) { renaming = true }
-        }
-        SectionLabel("Reliability")
-        Group {
+            RowDivider()
             SettingRow(
                 R.drawable.ic_battery,
-                "Battery & background",
-                "Set battery saver to “No restrictions” so sharing keeps going with the screen off.",
+                "Battery saver",
+                "Set to “No restrictions”",
                 trailing = R.drawable.ic_chevron_right,
                 onClick = actions.onOpenAppSettings,
             )
         }
-        SectionLabel("About")
+        GroupNote("Keeps sharing going while the screen is off.")
+        SectionLabel("Updates")
         Group {
-            SettingRow(R.drawable.ic_info, "Version", state.version)
-            HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                R.drawable.ic_code,
-                "Source code",
-                "github.com/sampathkosireddy/home-media-server",
-                trailing = R.drawable.ic_chevron_right,
-                onClick = actions.onOpenSource,
-            )
+            val update = state.update
+            val newer = update.available
+            if (newer != null) {
+                SettingRow(R.drawable.ic_update, "Update to ${newer.version}", "You have ${state.version}",
+                    trailing = R.drawable.ic_chevron_right, highlight = true, onClick = actions.onGetUpdate)
+            } else {
+                VersionRow(state.version, update, actions.onCheckUpdates)
+            }
+            RowDivider()
+            SwitchRow(R.drawable.ic_sync, "Check automatically", "Once a day, from GitHub", update.autoCheck, actions.onAutoCheckChange)
+        }
+        SectionLabel("Help & about")
+        Group {
+            SettingRow(R.drawable.ic_help, "How to watch on your TV", "VLC, Nova or Kodi",
+                trailing = R.drawable.ic_chevron_right, onClick = onHowToWatch)
+            RowDivider()
+            SettingRow(R.drawable.ic_code, "Source code", "On GitHub", trailing = R.drawable.ic_chevron_right,
+                onClick = actions.onOpenSource)
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -534,7 +760,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
                 value = name,
                 onValueChange = { if (it.length <= AppSettings.MAX_NAME_LENGTH) name = it },
                 singleLine = true,
-                supportingText = { Text("Shown in your TV player's list of servers") },
+                supportingText = { Text("Shown in VLC, Nova or Kodi on your TV") },
             )
         },
         confirmButton = { TextButton(onClick = { onSave(trimmed) }, enabled = trimmed.isNotEmpty() && trimmed != current) { Text("Save") } },
@@ -548,18 +774,57 @@ private fun SettingRow(
     title: String,
     subtitle: String,
     @DrawableRes trailing: Int? = null,
+    highlight: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val content = @Composable {
         ListItem(
-            leadingContent = { IconTile(icon) },
-            headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
-            supportingContent = { Text(subtitle) },
+            leadingContent = {
+                if (highlight) IconTile(icon, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+                else IconTile(icon)
+            },
+            headlineContent = { Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = trailing?.let { { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
     if (onClick == null) content() else Surface(onClick = onClick, color = Color.Transparent) { content() }
+}
+
+/** The installed version, what the last check found, and a button to check now. */
+@Composable
+private fun VersionRow(version: String, update: UpdateUi, onCheck: () -> Unit) {
+    ListItem(
+        leadingContent = { IconTile(R.drawable.ic_info) },
+        headlineContent = { Text("Version", fontWeight = FontWeight.Medium) },
+        supportingContent = {
+            Text(
+                when {
+                    update.checking -> "$version · Checking…"
+                    update.upToDate -> "$version · Up to date"
+                    else -> version
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = { TextButton(onClick = onCheck, enabled = !update.checking) { Text("Check") } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
+}
+
+@Composable
+private fun SwitchRow(@DrawableRes icon: Int, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Surface(onClick = { onChange(!checked) }, color = Color.Transparent) {
+        ListItem(
+            leadingContent = { IconTile(icon) },
+            headlineContent = { Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
 }
 
 // -- shared pieces -----------------------------------------------------------
@@ -572,6 +837,22 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(start = 4.dp, top = 20.dp, bottom = 10.dp),
     )
+}
+
+/** A short note under a group, like the footers in Android's own Settings. */
+@Composable
+private fun GroupNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+    )
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** A rounded group of rows, like Android's own Settings. */
@@ -600,6 +881,7 @@ private fun IconTile(
 // -- previews (rendered on the PC with sample data) ---------------------------
 
 private val sampleFolders = listOf(
+    FolderUi("d", "Download", "Phone storage · videos only", isDownloads = true),
     FolderUi("a", "Movies", "Phone storage"),
     FolderUi("b", "Camera", "Phone storage › DCIM"),
     FolderUi("c", "Series", "SD card"),
@@ -611,35 +893,122 @@ private val sampleStreams = listOf(
 private val sharing = AppState.Status(running = true, address = "192.168.1.26:8200", streams = sampleStreams)
 
 @Composable
-private fun Sample(dark: Boolean, status: AppState.Status, folders: List<FolderUi> = sampleFolders, tab: Tab = Tab.SHARE) {
-    AppTheme(darkTheme = dark) { AppContent(UiState(status, "Xiaomi 17", folders, "0.1.0"), UiActions(), tab) }
+private fun Sample(
+    dark: Boolean,
+    status: AppState.Status,
+    folders: List<FolderUi> = sampleFolders,
+    tab: Tab = Tab.SHARE,
+    update: UpdateUi = UpdateUi(upToDate = true),
+) {
+    AppTheme(darkTheme = dark) { AppContent(UiState(status, "Xiaomi 17", folders, "0.2.0", update), UiActions(), tab) }
 }
 
-@Preview(name = "1 Share off", widthDp = 412, heightDp = 892)
+private val updateReady = UpdateUi(available = AppRelease("0.3.0", "https://github.com/"))
+
+@Preview(name = "1 Share off", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareOff() = Sample(false, AppState.Status())
 
-@Preview(name = "2 Share on", widthDp = 412, heightDp = 892)
+@Preview(name = "2 Share on", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareOn() = Sample(false, sharing)
 
-@Preview(name = "3 Share on dark", widthDp = 412, heightDp = 892)
+@Preview(name = "3 Share on dark", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareOnDark() = Sample(true, sharing)
 
-@Preview(name = "4 Share no wifi", widthDp = 412, heightDp = 892)
+@Preview(name = "4 Share no wifi", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareNoWifi() =
-    Sample(false, AppState.Status(running = true, error = "Connect this phone to the same Wi-Fi as your TV."))
+    Sample(false, AppState.Status(running = true, error = "Join the same Wi-Fi as your TV"))
 
-@Preview(name = "5 Folders", widthDp = 412, heightDp = 892)
+@Preview(name = "5 Folders", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewFolders() = Sample(false, sharing, tab = Tab.FOLDERS)
 
-@Preview(name = "6 Folders empty", widthDp = 412, heightDp = 892)
+@Preview(name = "6 Folders empty", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewFoldersEmpty() = Sample(false, AppState.Status(), folders = emptyList(), tab = Tab.FOLDERS)
 
-@Preview(name = "7 Settings", widthDp = 412, heightDp = 892)
+@Preview(name = "7 Settings", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewSettings() = Sample(false, sharing, tab = Tab.SETTINGS)
 
-@Preview(name = "8 Settings dark", widthDp = 412, heightDp = 892)
+@Preview(name = "8 Settings dark", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewSettingsDark() = Sample(true, sharing, tab = Tab.SETTINGS)
 
-@Preview(name = "9 Share no wifi dark", widthDp = 412, heightDp = 892)
+@Preview(name = "9 Share no wifi dark", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareNoWifiDark() =
-    Sample(true, AppState.Status(running = true, error = "Connect this phone to the same Wi-Fi as your TV."))
+    Sample(true, AppState.Status(running = true, error = "Join the same Wi-Fi as your TV"))
+
+private val downloadProblems = listOf(
+    FolderUi("d", "Download", "Phone storage · videos only", isDownloads = true, videoAccess = VideoAccess.NONE),
+    FolderUi("a", "Movies", "Phone storage"),
+    FolderUi("e", null, null),
+)
+
+@Preview(name = "10 Folders problems", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewFolderProblems() = Sample(false, sharing, folders = downloadProblems, tab = Tab.FOLDERS)
+
+@Preview(name = "11 Folders selected dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewFolderSelectedDark() = Sample(true, sharing, tab = Tab.FOLDERS,
+    folders = listOf(sampleFolders[0].copy(videoAccess = VideoAccess.SELECTED)) + sampleFolders.drop(1))
+
+/** A sheet's contents; the sheet itself is a popup, which previews can't draw. */
+@Composable
+private fun SampleSheet(dark: Boolean, content: @Composable () -> Unit) {
+    AppTheme(darkTheme = dark) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column {
+                Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape))
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Preview(name = "12 Add sheet", widthDp = 375)
+@Composable private fun PreviewAddSheet() = SampleSheet(false) { AddFolderOptions(onDownloads = {}, onChooseFolder = {}) }
+
+@Preview(name = "13 Add sheet dark", widthDp = 375)
+@Composable private fun PreviewAddSheetDark() = SampleSheet(true) { AddFolderOptions(onDownloads = {}, onChooseFolder = {}) }
+
+@Preview(name = "14 Share on, nothing playing", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareIdle() = Sample(false, sharing.copy(streams = emptyList()))
+
+@Preview(name = "15 Share off, no folders", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareNoFolders() = Sample(false, AppState.Status(), folders = emptyList())
+
+@Preview(name = "16 Folder sheet, no access", widthDp = 375)
+@Composable private fun PreviewFolderSheetProblem() = SampleSheet(false) { FolderDetails(downloadProblems[0], {}, {}) }
+
+@Preview(name = "17 Folder sheet", widthDp = 375)
+@Composable private fun PreviewFolderSheet() = SampleSheet(false) { FolderDetails(sampleFolders[2], {}, {}) }
+
+@Preview(name = "18 How to watch", widthDp = 375)
+@Composable private fun PreviewHowToWatch() = SampleSheet(false) { HowToWatch("Xiaomi 17") }
+
+@Preview(name = "19 Share on, nothing playing dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareIdleDark() = Sample(true, sharing.copy(streams = emptyList()))
+
+@Preview(name = "20 Share off, no folders dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareNoFoldersDark() = Sample(true, AppState.Status(), folders = emptyList())
+
+@Preview(name = "21 Folders problems dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewFolderProblemsDark() = Sample(true, sharing, folders = downloadProblems, tab = Tab.FOLDERS)
+
+@Preview(name = "22 Folder sheet, no access dark", widthDp = 375)
+@Composable private fun PreviewFolderSheetProblemDark() = SampleSheet(true) { FolderDetails(downloadProblems[0], {}, {}) }
+
+@Preview(name = "23 How to watch dark", widthDp = 375)
+@Composable private fun PreviewHowToWatchDark() = SampleSheet(true) { HowToWatch("Xiaomi 17") }
+
+@Preview(name = "24 Share, update available", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareUpdate() = Sample(false, sharing.copy(streams = emptyList()), update = updateReady)
+
+@Preview(name = "25 Settings, update available", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewSettingsUpdate() = Sample(false, sharing, tab = Tab.SETTINGS, update = updateReady)
+
+@Preview(name = "26 Settings, update available dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewSettingsUpdateDark() = Sample(true, sharing, tab = Tab.SETTINGS, update = updateReady)
+
+@Preview(name = "27 Share, update available dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareUpdateDark() = Sample(true, sharing.copy(streams = emptyList()), update = updateReady)

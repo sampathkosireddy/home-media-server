@@ -97,9 +97,10 @@ Other ways to run the build script:
 2. Open the file. The first time, Android asks you to allow your browser or file
    manager to install apps: allow it, go back, and tap **Install**.
 3. Open **Home Media Server**:
-   1. In **Folders**, tap **Add folder** and pick the folder with your movies.
-      Android's folder picker can't choose the whole storage or the Download
-      folder itself, only folders inside them.
+   1. In **Folders**, tap **Add folder**. Choose **Download folder** to share
+      the videos you've downloaded; the app asks for access to your videos,
+      because Android's folder picker won't choose Download itself. Or choose
+      **Another folder** and pick any other folder with your videos.
    2. On the **Share** tab, tap the big button. Allow notifications when asked,
       so the "Sharing to your TV" notification can show.
 4. On the TV, open the server from your player, as in the table under
@@ -112,7 +113,9 @@ when the screen is off, open **Settings → Battery & background** in the app an
 set battery saver to **No restrictions**.
 
 To update, install the newer APK over the old one. Your folders and settings are
-kept.
+kept. From 0.2.0 the app checks GitHub's releases once a day and shows a
+**Download** button when a newer version is out. The check sends nothing but the
+request itself; turn it off under **Settings → Check automatically**.
 
 ### Build the Android app
 
@@ -278,6 +281,7 @@ android/          the Android app (Kotlin, Jetpack Compose)
     server/       HTTP server, TV-facing routes with Range streaming, "Streaming now"
     ShareService.kt   foreground service: keeps sharing with the screen off
     SafStorage.kt     folders picked with Android's folder picker
+    DownloadsStorage.kt  the Download folder's videos, read from Android's media index
     ui/           the app's screens (Share, Folders, Settings)
   app/src/test/   unit tests, run on the PC
 ```

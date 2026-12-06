@@ -10,7 +10,6 @@ import io.github.sampathkosireddy.homemediaserver.dlna.NotFound
 import io.github.sampathkosireddy.homemediaserver.dlna.OpenedFile
 import io.github.sampathkosireddy.homemediaserver.dlna.Root
 import io.github.sampathkosireddy.homemediaserver.dlna.Storage
-import io.github.sampathkosireddy.homemediaserver.dlna.rootIdFor
 import java.io.FileInputStream
 
 /**
@@ -26,17 +25,6 @@ class SafStorage(context: Context) : Storage {
         const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
         private val STAT = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
         private val LIST = arrayOf(Document.COLUMN_DOCUMENT_ID) + STAT
-    }
-
-    /** The shared folders as library roots, with clashing names told apart. */
-    fun roots(treeUris: List<String>): List<Root> {
-        val seen = mutableMapOf<String, Int>()
-        return treeUris.map { key ->
-            val base = displayName(key) ?: "Folder"
-            val n = (seen[base.lowercase()] ?: 0) + 1
-            seen[base.lowercase()] = n
-            Root(rootIdFor(key), key, if (n == 1) base else "$base ($n)")
-        }
     }
 
     /** The picked folder's own name, or null if it's gone or access was revoked. */

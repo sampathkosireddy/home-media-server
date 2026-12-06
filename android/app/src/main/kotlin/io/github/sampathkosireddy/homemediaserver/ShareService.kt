@@ -65,7 +65,7 @@ class ShareService : Service() {
 
     private var scope: CoroutineScope? = null
     private lateinit var settings: AppSettings
-    private lateinit var storage: SafStorage
+    private lateinit var storage: PhoneStorage
     private lateinit var wifi: WifiWatcher
     private val streams = StreamRegistry(log = ::log)
     private var http: HttpServer? = null
@@ -94,7 +94,7 @@ class ShareService : Service() {
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
-        storage = SafStorage(this)
+        storage = PhoneStorage(this)
         wifi = WifiWatcher(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Sharing", NotificationManager.IMPORTANCE_LOW).apply {
@@ -134,7 +134,7 @@ class ShareService : Service() {
             val started = withContext(Dispatchers.IO) { startServers() }
             if (!started) {
                 stopSharing()
-                AppState.update(AppState.Status(running = false, error = "Couldn't start sharing. Try again."))
+                AppState.update(AppState.Status(running = false, error = "Couldn't start sharing"))
                 stopSelf()
                 return@launch
             }
@@ -221,8 +221,8 @@ class ShareService : Service() {
         if (scope == null) return
         val addr = wifi.address.value
         val error = when {
-            addr == null -> "Connect this phone to the same Wi-Fi as your TV."
-            settings.folders.isEmpty() -> "Add a folder so your TV has something to show."
+            addr == null -> "Join the same Wi-Fi as your TV"
+            settings.folders.isEmpty() -> "No folders shared yet"
             else -> null
         }
         AppState.update(AppState.Status(
@@ -233,7 +233,7 @@ class ShareService : Service() {
         ))
         val text = when {
             addr == null -> "Waiting for Wi-Fi"
-            else -> "Your TV can find this phone as “${settings.friendlyName}”"
+            else -> "Shows on your TV as “${settings.friendlyName}”"
         }
         if (text != lastNotificationText) {
             lastNotificationText = text
