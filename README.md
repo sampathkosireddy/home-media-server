@@ -66,7 +66,10 @@ handle almost everything.
    shortcut and, unless you untick it, a Desktop shortcut.
 
 To update, run the Setup for the newer version. It closes a running copy first
-and keeps your settings.
+and keeps your settings. From 0.2.1 the app checks GitHub's releases once a day
+and shows a **Download** button (and a tray notification) when a newer version
+is out. The check sends nothing but the request itself; turn it off under
+**Settings → Check automatically**.
 
 To uninstall, go to *Settings → Apps → Installed apps → Home Media Server →
 Uninstall*. This also turns off "Start with Windows". Your settings in
@@ -163,7 +166,7 @@ seeing each other.
 While sharing is on, closing the window keeps the app in the tray so the TV can
 keep playing. Use **Quit** in the tray menu to exit. If sharing is stopped,
 closing the window quits the app. To always quit on close, turn off **Keep
-sharing in the tray when the window is closed**.
+sharing after closing** in **Settings**.
 
 ## Command-line options
 
@@ -270,6 +273,7 @@ src/mediaserver/
   netinfo.py      LAN address and the Windows network profile
   power.py        keeping the PC awake while streaming
   autostart.py    "Start with Windows"
+  updates.py      once-a-day check for a newer version on GitHub
   theme.py        Windows accent colour and dark title bar
   web/            the window's page (HTML, CSS, JS)
 packaging/        build.py (PyInstaller build, installer, local install), installer.iss

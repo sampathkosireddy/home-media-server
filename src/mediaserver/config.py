@@ -43,6 +43,11 @@ class Settings:
     keep_awake: bool = True
     close_to_tray: bool = True
     device_uuid: str = ""
+    # Updates: look for a newer version once a day, and what the last check found.
+    check_for_updates: bool = True
+    update_checked_at: int = 0
+    latest_version: str = ""
+    latest_url: str = ""
 
 
 _FIELD_TYPES = {
@@ -52,6 +57,10 @@ _FIELD_TYPES = {
     "keep_awake": bool,
     "close_to_tray": bool,
     "device_uuid": str,
+    "check_for_updates": bool,
+    "update_checked_at": int,
+    "latest_version": str,
+    "latest_url": str,
 }
 
 

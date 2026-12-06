@@ -7,6 +7,8 @@ const POLL_MS = 2000;
 let state = null;
 let showFixSteps = false;
 let showFirewallSteps = false;
+let updateNote = "";  // what the last "Check now" said, until the next check
+let view = "home";    // "home" or "settings"
 const lastRendered = {};
 
 // -- helpers ---------------------------------------------------------------
@@ -14,7 +16,7 @@ const lastRendered = {};
 // Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets (Windows 10) code points.
 const GLYPHS = {
   folder: 0xE8B7, open: 0xE838, remove: 0xE711, video: 0xE714, pause: 0xE769,
-  warning: 0xE7BA, error: 0xE783, tv: 0xE7F4, wifi: 0xE701, empty: 0xE946,
+  warning: 0xE7BA, error: 0xE783, tv: 0xE7F4, wifi: 0xE701, empty: 0xE946, info: 0xE946,
 };
 
 function glyph(name, extraClass = "") {
@@ -74,27 +76,31 @@ function render() {
   renderFolders();
   renderStreams();
   renderSettings();
+  renderUpdates();
   renderFooter();
 }
 
 function banner(kind, text, ...extra) {
   const critical = kind === "danger";
-  return el("div", { class: critical ? "infobar critical" : "infobar", role: critical ? "alert" : "status" },
-    glyph(critical ? "error" : "warning"),
+  const info = kind === "info";
+  return el("div", { class: critical ? "infobar critical" : info ? "infobar info" : "infobar",
+                     role: critical ? "alert" : "status" },
+    glyph(critical ? "error" : info ? "info" : "warning"),
     el("div", { class: "infobar-body" }, el("div", { class: "infobar-row" }, el("span", {}, text), ...extra)));
 }
 
 function renderBanners() {
   const s = state;
   const net = s.network || {};
-  if (!changed("banners", [s.error, s.warning, s.running, net, showFixSteps, showFirewallSteps])) return;
+  const update = s.update && s.update.available;
+  if (!changed("banners", [s.error, s.warning, s.running, net, showFixSteps, showFirewallSteps, update])) return;
   const box = $("banners");
   box.replaceChildren();
   if (s.error) box.append(banner("danger", s.error));
   if (s.warning) box.append(banner("", s.warning));
   if (net.firewall_blocked) {
     const blocked = banner("danger",
-      "Windows Firewall is blocking Home Media Server, so your TV can't connect.",
+      "Windows Firewall is blocking your TV.",
       el("button", { class: "btn", onclick: () => { showFirewallSteps = !showFirewallSteps; renderBanners(); } },
         showFirewallSteps ? "Hide steps" : "How to fix"));
     if (showFirewallSteps) {
@@ -102,20 +108,20 @@ function renderBanners() {
         el("li", {}, el("button", { class: "btn", onclick: () => api("POST", "/api/open-firewall-settings") },
           "Open firewall settings")),
         el("li", {}, "Click “Change settings”."),
-        el("li", {}, "Find “homemediaserver.exe” in the list and tick its Private box, then click OK."),
-        el("li", {}, "Come back here. This message goes away within a few seconds. ",
+        el("li", {}, "Find “homemediaserver.exe”, tick Private, then click OK."),
+        el("li", {}, "Come back here. This goes away within a few seconds. ",
           el("button", { class: "btn", onclick: () => api("POST", "/api/refresh-network") }, "Check again")),
       ));
     }
     box.append(blocked);
   }
   if (s.running && "ip" in net && !net.ip) {
-    box.append(banner("", "This laptop isn't connected to a network, so your TV can't reach it."));
+    box.append(banner("", "This laptop isn't connected to a network."));
   }
   if (net.public) {
     const name = net.network || "your Wi-Fi";
     const warning = banner("",
-      `Your Wi-Fi (${name}) is set to Public, so Windows may block your TV from finding this laptop.`,
+      `\u201c${name}\u201d is a Public network, so your TV may not find this laptop.`,
       el("button", { class: "btn", onclick: () => { showFixSteps = !showFixSteps; renderBanners(); } },
         showFixSteps ? "Hide steps" : "How to fix"));
     if (showFixSteps) {
@@ -124,11 +130,15 @@ function renderBanners() {
           "Open Wi-Fi settings")),
         el("li", {}, `Click \u201c${name} properties\u201d.`),
         el("li", {}, "Under \u201cNetwork profile type\u201d, choose Private."),
-        el("li", {}, "Come back here. This message goes away within a few seconds. ",
+        el("li", {}, "Come back here. This goes away within a few seconds. ",
           el("button", { class: "btn", onclick: () => api("POST", "/api/refresh-network") }, "Check again")),
       ));
     }
     box.append(warning);
+  }
+  if (update) {
+    box.append(banner("info", `Version ${update.version} is available.`,
+      el("button", { class: "btn accent", onclick: downloadUpdate }, "Download")));
   }
 }
 
@@ -144,19 +154,18 @@ function renderStatus() {
   if (s.running) {
     iconBox.className = "hero-icon on";
     $("status-title").textContent = "Sharing with your TV";
-    $("status-hint").textContent =
-      `On your TV, find “${s.name}” under Local network in VLC, or Network in Nova.`;
+    $("status-hint").textContent = `Shows on your TV as \u201c${s.name}\u201d`;
     address.replaceChildren(glyph("wifi"), `${ip || "No network"} · port ${s.port}`);
     address.hidden = false;
   } else if (s.error) {
     iconBox.className = "hero-icon bad";
     $("status-title").textContent = "Couldn't start sharing";
-    $("status-hint").textContent = "See the message above, then turn sharing on to try again.";
+    $("status-hint").textContent = "See the message above, then try again";
     address.hidden = true;
   } else {
     iconBox.className = "hero-icon";
     $("status-title").textContent = "Sharing is off";
-    $("status-hint").textContent = "Your TV can't see this laptop until you turn sharing on.";
+    $("status-hint").textContent = "Turn on to watch this laptop's videos on your TV";
     address.hidden = true;
   }
 }
@@ -198,8 +207,9 @@ function renderStreams() {
     list.replaceChildren(el("div", { class: "card row empty" },
       glyph("tv", "row-icon"),
       el("div", { class: "row-text" },
-        el("div", { class: "row-title" }, "Nothing is playing right now"),
-        el("div", { class: "row-desc" }, "Anything your TV plays from this laptop shows up here"))));
+        el("div", { class: "row-title" }, "Nothing playing"),
+        el("div", { class: "row-desc" }, "Start a video from VLC, Nova or Kodi on your TV")),
+      el("button", { class: "btn", "data-opens-help": true }, "How to watch")));
     return;
   }
   list.replaceChildren(...streams.map((s) => {
@@ -211,7 +221,7 @@ function renderStreams() {
       el("div", { class: "row-text" },
         el("div", { class: "row-title ellipsis", title: s.file }, s.file),
         el("div", { class: "row-desc ellipsis" },
-          `${s.device} · ${s.player}${s.active ? "" : " · paused or stopped"}`),
+          `${s.device} · ${s.player}${s.active ? "" : " · Paused"}`),
         progress),
       el("span", { class: "row-meta", title: "Roughly how far into the file" }, `${pct}%`));
   }));
@@ -224,15 +234,40 @@ function renderSettings() {
   $("keep-awake").checked = st.keep_awake;
   $("start-with-windows").checked = st.start_with_windows;
   $("close-to-tray").checked = st.close_to_tray;
+  for (const node of document.querySelectorAll(".device-name")) node.textContent = state.name;
+}
+
+function renderUpdates() {
+  const u = state.update;
+  $("updates-title").hidden = $("updates-group").hidden = !u;
+  $("open-settings").classList.toggle("has-update", Boolean(u && u.available));
+  if (!u || !changed("updates", [u, updateNote, state.version])) return;
+  const action = $("update-action");
+  if (u.available) {
+    $("update-title").textContent = `Version ${u.available.version} is available`;
+    $("update-desc").textContent = `You have ${state.version}. Your settings are kept`;
+    action.textContent = "Download";
+    action.className = "btn accent";
+    action.disabled = false;
+  } else {
+    $("update-title").textContent = `Version ${state.version}`;
+    $("update-desc").textContent = u.checking ? "Checking\u2026"
+      : updateNote || (u.up_to_date ? "You have the newest version" : "Not checked yet");
+    action.textContent = u.checking ? "Checking…" : "Check now";
+    action.className = "btn";
+    action.disabled = u.checking;
+  }
+  $("check-for-updates").checked = u.auto;
 }
 
 function renderFooter() {
   const s = state;
   const ip = (s.network || {}).ip;
-  const parts = [`Home Media Server ${s.version}`];
+  const parts = [];
   if (s.running && ip) parts.push(`Media address http://${ip}:${s.port}/`);
   if (s.keeping_awake) parts.push("Keeping this laptop awake");
   $("footer").textContent = parts.join(" \u00b7 ");
+  $("footer").hidden = !parts.length;
 }
 
 // -- window size -----------------------------------------------------------
@@ -242,9 +277,19 @@ function renderFooter() {
 const FIT_ROOM = 16;
 const fit = { done: false, userResized: false, lastAt: 0, target: 0, tries: 0 };
 
+// The page's height if the taller of the two views were showing, so switching
+// between Home and Settings doesn't resize the window.
+function contentHeight() {
+  const views = [$("home-view"), $("settings-view")];
+  const shown = views.find((v) => !v.classList.contains("behind"));
+  const tallest = Math.max(...views.map((v) => v.getBoundingClientRect().height));
+  return document.querySelector("main.app").getBoundingClientRect().height
+    - shown.getBoundingClientRect().height + tallest;
+}
+
 function fitWindow() {
   if (!state || !state.has_window || fit.userResized || document.hidden || !window.innerHeight) return;
-  const target = Math.ceil(document.querySelector("main.app").getBoundingClientRect().height) + FIT_ROOM;
+  const target = Math.ceil(contentHeight()) + FIT_ROOM;
   const off = Math.abs(target - window.innerHeight) > 2;
   if (target === fit.target) {
     // Same content: only retry if an earlier fit didn't land (at most a few times).
@@ -399,6 +444,74 @@ for (const [id, key] of [["keep-awake", "keep_awake"], ["start-with-windows", "s
   $(id).addEventListener("change", (event) => saveSettings({ [key]: event.target.checked }));
 }
 
+function showView(next, focus = true) {
+  view = next;
+  const home = next === "home";
+  for (const [id, shown] of [["home-view", home], ["settings-view", !home]]) {
+    $(id).classList.toggle("behind", !shown);
+    $(id).inert = !shown;
+  }
+  $("back").hidden = home;
+  $("open-help").hidden = !home;
+  $("open-settings").hidden = !home;
+  $("page-title").textContent = home ? "Home Media Server" : "Settings";
+  window.scrollTo(0, 0);
+  if (focus) (home ? $("open-settings") : $("back")).focus();
+}
+
+$("open-settings").addEventListener("click", () => showView("settings"));
+$("back").addEventListener("click", () => showView("home"));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && view === "settings" && !$("help-dialog").open
+      && document.activeElement !== nameInput) showView("home");
+});
+
+// "How to watch" opens as a dialog over the page, so the window keeps its size.
+function openHelp() {
+  const dialog = $("help-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-opens-help]")) openHelp();
+});
+$("help-close").addEventListener("click", () => $("help-dialog").close());
+$("help-dialog").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.close();  // a click on the dimmed area
+});
+
+$("open-source").addEventListener("click", () => api("POST", "/api/open-source").catch(() => {}));
+
+async function downloadUpdate() {
+  try {
+    await api("POST", "/api/open-update");
+  } catch (e) {
+    updateNote = e.message;
+    render();
+  }
+}
+
+$("update-action").addEventListener("click", async () => {
+  const u = state && state.update;
+  if (!u) return;
+  if (u.available) return downloadUpdate();
+  updateNote = "";
+  u.checking = true;
+  renderUpdates();
+  try {
+    state = await api("POST", "/api/check-updates");
+    updateNote = state.update.available ? "" : "You have the newest version";
+  } catch (e) {
+    updateNote = e.message;
+    u.checking = false;
+  }
+  render();
+});
+
+$("check-for-updates").addEventListener("change", (event) => saveSettings({ check_for_updates: event.target.checked }));
+
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+showView(location.hash === "#settings" ? "settings" : "home", false);
+if (location.hash === "#help") openHelp();
 refresh();
 setInterval(refresh, POLL_MS);

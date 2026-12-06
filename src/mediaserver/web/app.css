@@ -90,6 +90,57 @@ body {
 }
 
 .group-title { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
+.group-title.first { margin-top: 0; }
+
+/* -- header and the two views (Home, Settings) ---------------------------- */
+
+.page-header { display: flex; align-items: center; gap: 8px; margin: 4px 0 20px; }
+.page-header .page-title { flex: 1; margin: 0; }
+#back { margin-left: -6px; }
+#open-settings.has-update::after {  /* a dot, like Windows Settings shows for updates */
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+}
+
+/* The view not shown sits behind the other, invisible, so its height can still
+   be measured: the window is sized for the taller one and doesn't jump when
+   switching. `clip` keeps it from making the page scroll. */
+.views { position: relative; overflow: clip; overflow-clip-margin: 6px; }
+.view.behind { position: absolute; top: 0; left: 0; right: 0; visibility: hidden; pointer-events: none; }
+
+/* -- a card row that is one big button (e.g. "How to watch") -------------- */
+
+.row.link { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.row.link:hover { background: var(--card-hover); }
+.row.link .chevron { font-size: 12px; color: var(--text-2); }
+
+/* -- dialog (Windows 11 ContentDialog) ------------------------------------- */
+
+.dialog {
+  width: min(480px, calc(100vw - 48px)); max-height: calc(100vh - 48px);
+  padding: 0; border: 1px solid var(--card-stroke); border-radius: 8px;
+  background: var(--card); color: var(--text);
+  box-shadow: 0 32px 64px rgba(0, 0, 0, 0.19), 0 2px 21px rgba(0, 0, 0, 0.15);
+}
+.dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+.dialog-body { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.dialog-title { font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0; }
+.dialog-buttons {
+  display: flex; justify-content: flex-end; gap: 8px; padding: 24px;
+  background: var(--bg); border-top: 1px solid var(--card-stroke);
+}
+.dialog-buttons .btn { min-width: 120px; }
+.numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.numbered li { display: flex; gap: 12px; align-items: flex-start; }
+.numbered .num {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1;
+}
+.numbered li > span:last-child { padding-top: 2px; }
+.where {
+  display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px;
+  margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--text-2);
+}
+.where > span:nth-child(odd) { color: var(--text); font-weight: 600; }
 .secondary { color: var(--text-2); margin: 0; }
 p { margin: 0; }
 
@@ -228,6 +279,8 @@ label.row:hover, .row.hoverable:hover { background: var(--card-hover); }
 .infobar.critical { background: var(--critical-bg); }
 .infobar > .glyph { font-size: 16px; margin-top: 2px; color: var(--caution-icon); }
 .infobar.critical > .glyph { color: var(--critical-icon); }
+.infobar.info { background: var(--card); }
+.infobar.info > .glyph { color: var(--accent); }
 .infobar-body { flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .infobar-row { display: flex; align-items: center; gap: 12px; }
 .infobar-row > span { flex: 1; }

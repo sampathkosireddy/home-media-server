@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import urllib.request
+import webbrowser
 
 from . import APP_ID, APP_NAME, __version__
 from .config import Config, app_data_dir
@@ -18,6 +19,7 @@ from .controller import AppContext, BackgroundTasks, ServerController
 from .httpserver import make_server
 from .theme import match_title_bar, windows_dark_mode
 from .ui_api import create_ui_app
+from .updates import Release, UpdateChecker
 
 log = logging.getLogger("mediaserver")
 
@@ -182,7 +184,7 @@ def work_area(window) -> tuple[int, int, int, int] | None:
 
 
 class Tray:
-    def __init__(self, controller: ServerController, on_open, on_quit):
+    def __init__(self, controller: ServerController, updates: UpdateChecker, on_open, on_quit):
         import pystray
 
         from .icon import make_icon
@@ -192,15 +194,30 @@ class Tray:
                 target=controller.stop if controller.running else controller.start,
                 daemon=True).start()
 
+        def download():
+            release = updates.available
+            if release is not None:
+                webbrowser.open(release.url)
+
+        def download_label(item) -> str:
+            release = updates.available
+            return f"Download version {release.version}" if release else "Download update"
+
         menu = pystray.Menu(
             pystray.MenuItem(f"Open {APP_NAME}", lambda: on_open(), default=True),
             pystray.MenuItem(
                 lambda item: "Stop sharing" if controller.running else "Start sharing", toggle),
+            pystray.MenuItem(download_label, download, visible=lambda item: updates.available is not None),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda: on_quit()),
         )
         self.icon = pystray.Icon(APP_ID, make_icon(64), APP_NAME, menu)
         controller.on_state_change(self.refresh)
+        updates.on_new_release(self._announce)
+
+    def _announce(self, release: Release) -> None:
+        self.refresh()
+        self.notify(f"Version {release.version} is available. Open {APP_NAME} to download it.")
 
     def start(self) -> None:
         threading.Thread(target=self.icon.run, name="tray", daemon=True).start()
@@ -300,7 +317,7 @@ def hide_on_close(quitting: bool, close_to_tray: bool, sharing: bool) -> bool:
 
 
 def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerController,
-            bridge: WindowBridge) -> None:
+            bridge: WindowBridge, updates: UpdateChecker) -> None:
     import webview
 
     enable_sharp_scaling()
@@ -317,7 +334,7 @@ def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerCon
         quitting.set()
         window.destroy()
 
-    tray = Tray(controller, on_open=bridge.show, on_quit=quit_app)
+    tray = Tray(controller, updates, on_open=bridge.show, on_quit=quit_app)
 
     def on_closing():
         if not hide_on_close(quitting.is_set(), ctx.config.get().close_to_tray,
@@ -363,10 +380,12 @@ def main(argv: list[str] | None = None) -> int:
     controller = ServerController(ctx)
     tasks = BackgroundTasks(ctx)
     tasks.start()
+    updates = UpdateChecker(ctx.config)
+    updates.start()
 
     token = secrets.token_urlsafe(24)
     bridge = None if args.headless else WindowBridge()
-    ui_app = create_ui_app(ctx, controller, tasks, token, bridge)
+    ui_app = create_ui_app(ctx, controller, tasks, token, bridge, updates)
     ui = UiServer(ui_app)
     port = ui.start()
     ui_app.config["ALLOWED_HOSTS"] = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -379,11 +398,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.headless:
             run_headless(ui_url)
         else:
-            run_gui(ui_url, args.minimized, ctx, controller, bridge)
+            run_gui(ui_url, args.minimized, ctx, controller, bridge, updates)
     finally:
         log.info("Shutting down")
         controller.stop()
         tasks.stop()
+        updates.stop()
         ui.stop()
         remove_instance_file()
     return 0

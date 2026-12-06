@@ -12,6 +12,7 @@ import logging
 import os
 import subprocess
 import sys
+import webbrowser
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request
@@ -19,11 +20,13 @@ from flask import Flask, Response, abort, jsonify, request
 from . import __version__, autostart
 from .library import folder_display_name
 from .theme import accent_css
+from .updates import is_ours
 
 log = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).with_name("web")
 MAX_NAME_LENGTH = 60
+SOURCE_URL = "https://github.com/sampathkosireddy/home-media-server"
 
 
 class ApiError(Exception):
@@ -34,8 +37,9 @@ def _same_path(a: str, b: str) -> bool:
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def create_ui_app(ctx, controller, tasks, token: str, window=None) -> Flask:
-    """`window` provides pick_folder() and show(); None when running without a window."""
+def create_ui_app(ctx, controller, tasks, token: str, window=None, updates=None) -> Flask:
+    """`window` provides pick_folder() and show(); None when running without a window.
+    `updates` is the UpdateChecker; None turns update checks off (as in tests)."""
     app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="/static")
     app.config["ALLOWED_HOSTS"] = set()  # set once the port is known
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -86,6 +90,7 @@ def create_ui_app(ctx, controller, tasks, token: str, window=None) -> Flask:
                 for f in s.folders
             ],
             "streams": ctx.streams.sessions(),
+            "update": updates.status() if updates is not None else None,
             "settings": {
                 "friendly_name": s.friendly_name,
                 "keep_awake": s.keep_awake,
@@ -152,13 +157,15 @@ def create_ui_app(ctx, controller, tasks, token: str, window=None) -> Flask:
             if len(name.strip()) > MAX_NAME_LENGTH:
                 raise ApiError(f"Keep the name under {MAX_NAME_LENGTH} characters.")
             changes["friendly_name"] = name.strip()
-        for key in ("keep_awake", "close_to_tray"):
+        for key in ("keep_awake", "close_to_tray", "check_for_updates"):
             if key in data:
                 if not isinstance(data[key], bool):
                     raise ApiError(f"{key} must be true or false.")
                 changes[key] = data[key]
         if changes:
             ctx.config.update(**changes)
+            if changes.get("check_for_updates") and updates is not None:
+                updates.check_soon()
         if "start_with_windows" in data:
             if not isinstance(data["start_with_windows"], bool):
                 raise ApiError("start_with_windows must be true or false.")
@@ -167,6 +174,32 @@ def create_ui_app(ctx, controller, tasks, token: str, window=None) -> Flask:
             except OSError as exc:
                 raise ApiError(f"Couldn't change the startup setting ({exc}).") from exc
         return jsonify(status())
+
+    @app.post("/api/check-updates")
+    def check_updates():
+        """Check GitHub now; the page says what came of it."""
+        if updates is None:
+            raise ApiError("Update checks aren't available.")
+        try:
+            updates.check()
+        except Exception as exc:  # noqa: BLE001 - offline, GitHub down, rate limit...
+            log.info("Update check failed: %s", exc)
+            raise ApiError("Couldn't reach GitHub. Try again later.") from exc
+        return jsonify(status())
+
+    @app.post("/api/open-update")
+    def open_update():
+        """Download the newer version in the browser; running it updates this app in place."""
+        release = updates.available if updates is not None else None
+        if release is None or not is_ours(release.url):
+            raise ApiError("No newer version to download.")
+        webbrowser.open(release.url)
+        return jsonify(ok=True)
+
+    @app.post("/api/open-source")
+    def open_source():
+        webbrowser.open(SOURCE_URL)
+        return jsonify(ok=True)
 
     @app.post("/api/pick-folder")
     def pick_folder():
