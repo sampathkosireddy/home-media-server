@@ -28,6 +28,7 @@
           <h2 class="hero-title" id="status-title">Starting…</h2>
           <p class="secondary" id="status-hint"></p>
           <p class="address" id="status-address" hidden></p>
+          <p class="idle-note" id="status-idle" hidden></p>
         </div>
         <label class="toggle" id="sharing-toggle-label" hidden>
           <span class="toggle-text"></span>
@@ -74,6 +75,20 @@
           <input id="friendly-name" class="textbox" maxlength="60" autocomplete="off">
         </div>
         <p class="error" id="settings-error" hidden></p>
+        <div class="card row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE916;</span>
+          <div class="row-text">
+            <label class="row-title" for="stop-when-idle">Turn off when idle</label>
+            <div class="row-desc">Stops sharing when nothing plays for a while</div>
+          </div>
+          <select id="stop-when-idle" class="combo">
+            <option value="0">Never</option>
+            <option value="30">After 30 minutes</option>
+            <option value="60">After 1 hour</option>
+            <option value="120">After 2 hours</option>
+            <option value="240">After 4 hours</option>
+          </select>
+        </div>
         <label class="card row">
           <span class="glyph row-icon" aria-hidden="true">&#xE706;</span>
           <span class="row-text">

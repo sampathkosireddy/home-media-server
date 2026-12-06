@@ -18,6 +18,7 @@ from pathlib import Path
 from flask import Flask, Response, abort, jsonify, request
 
 from . import __version__, autostart
+from .idle import IDLE_CHOICES
 from .library import folder_display_name
 from .theme import accent_css
 from .updates import is_ours
@@ -37,9 +38,9 @@ def _same_path(a: str, b: str) -> bool:
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def create_ui_app(ctx, controller, tasks, token: str, window=None, updates=None) -> Flask:
+def create_ui_app(ctx, controller, tasks, token: str, window=None, updates=None, idle=None) -> Flask:
     """`window` provides pick_folder() and show(); None when running without a window.
-    `updates` is the UpdateChecker; None turns update checks off (as in tests)."""
+    `updates` is the UpdateChecker and `idle` the IdleWatcher; None leaves them out (as in tests)."""
     app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="/static")
     app.config["ALLOWED_HOSTS"] = set()  # set once the port is known
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -91,10 +92,12 @@ def create_ui_app(ctx, controller, tasks, token: str, window=None, updates=None)
             ],
             "streams": ctx.streams.sessions(),
             "update": updates.status() if updates is not None else None,
+            "idle": idle.status() if idle is not None else None,
             "settings": {
                 "friendly_name": s.friendly_name,
                 "keep_awake": s.keep_awake,
                 "close_to_tray": s.close_to_tray,
+                "stop_when_idle_minutes": s.stop_when_idle_minutes,
                 "start_with_windows": autostart.is_enabled(),
             },
         }
@@ -162,6 +165,11 @@ def create_ui_app(ctx, controller, tasks, token: str, window=None, updates=None)
                 if not isinstance(data[key], bool):
                     raise ApiError(f"{key} must be true or false.")
                 changes[key] = data[key]
+        if "stop_when_idle_minutes" in data:
+            minutes = data["stop_when_idle_minutes"]
+            if isinstance(minutes, bool) or minutes not in IDLE_CHOICES:
+                raise ApiError("Choose how long to wait before turning sharing off.")
+            changes["stop_when_idle_minutes"] = minutes
         if changes:
             ctx.config.update(**changes)
             if changes.get("check_for_updates") and updates is not None:

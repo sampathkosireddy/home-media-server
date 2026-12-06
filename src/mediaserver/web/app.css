@@ -91,6 +91,17 @@ body {
 
 .group-title { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
 .group-title.first { margin-top: 0; }
+.idle-note { font-size: 12px; line-height: 16px; color: var(--text-2); margin-top: 2px; }
+
+/* A dropdown, styled like the text boxes (WinUI ComboBox). */
+.combo {
+  font: inherit; color: var(--text); min-height: 32px; min-width: 170px; padding: 4px 8px;
+  background: var(--control); border: 1px solid var(--control-stroke);
+  border-bottom-color: var(--control-stroke-bottom); border-radius: 4px; cursor: pointer;
+}
+.combo:hover { background: var(--control-hover); }
+.combo:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.combo option { background: var(--card); color: var(--text); }
 
 /* -- header and the two views (Home, Settings) ---------------------------- */
 

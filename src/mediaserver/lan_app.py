@@ -60,6 +60,7 @@ def create_lan_app(ctx) -> Flask:
         handler = services.get(service)
         if handler is None:
             abort(404)
+        ctx.activity.touch()  # browsing counts as activity for the idle timer
         try:
             action, args = parse_request(request.get_data(cache=False))
             out = handler.handle(action, args, base_url())
@@ -79,6 +80,7 @@ def create_lan_app(ctx) -> Flask:
 
     @app.route("/media/<path:object_id>", methods=["GET", "HEAD"])
     def media(object_id: str):
+        ctx.activity.touch()
         try:
             entry = ctx.library.resolve_file(object_id)
         except NotFound:

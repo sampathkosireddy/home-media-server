@@ -142,10 +142,22 @@ function renderBanners() {
   }
 }
 
+// "30 minutes", "1 hour", "2 hours"
+function idleLabel(minutes) {
+  if (minutes % 60) return `${minutes} minutes`;
+  return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
+}
+
 function renderStatus() {
   const s = state;
   const ip = (s.network || {}).ip;
-  if (!changed("status", [s.running, s.error, s.name, ip, s.port])) return;
+  const idle = s.idle || {};
+  if (!changed("status", [s.running, s.error, s.name, ip, s.port, idle])) return;
+  const idleNote = $("status-idle");
+  const stopsAt = s.running && idle.stops_at
+    ? new Date(idle.stops_at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+  idleNote.textContent = stopsAt ? `Turns off at ${stopsAt} if nothing plays` : "";
+  idleNote.hidden = !stopsAt;
   const iconBox = $("status-icon");
   const toggle = $("sharing-toggle");
   $("sharing-toggle-label").hidden = false;
@@ -165,7 +177,9 @@ function renderStatus() {
   } else {
     iconBox.className = "hero-icon";
     $("status-title").textContent = "Sharing is off";
-    $("status-hint").textContent = "Turn on to watch this laptop's videos on your TV";
+    $("status-hint").textContent = idle.stopped_after
+      ? `Turned off after ${idleLabel(idle.stopped_after)} with nothing playing`
+      : "Turn on to watch this laptop's videos on your TV";
     address.hidden = true;
   }
 }
@@ -234,6 +248,8 @@ function renderSettings() {
   $("keep-awake").checked = st.keep_awake;
   $("start-with-windows").checked = st.start_with_windows;
   $("close-to-tray").checked = st.close_to_tray;
+  const idleChoice = $("stop-when-idle");
+  if (document.activeElement !== idleChoice) idleChoice.value = String(st.stop_when_idle_minutes);
   for (const node of document.querySelectorAll(".device-name")) node.textContent = state.name;
 }
 
@@ -507,6 +523,9 @@ $("update-action").addEventListener("click", async () => {
   }
   render();
 });
+
+$("stop-when-idle").addEventListener("change", (event) =>
+  saveSettings({ stop_when_idle_minutes: Number(event.target.value) }));
 
 $("check-for-updates").addEventListener("change", (event) => saveSettings({ check_for_updates: event.target.checked }));
 

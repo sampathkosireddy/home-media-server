@@ -14,6 +14,10 @@ object AppState {
         val address: String? = null,
         val error: String? = null,
         val streams: List<StreamSession> = emptyList(),
+        /** While sharing with nothing playing: when it turns off unless something plays. */
+        val stopsAt: Long? = null,
+        /** Why sharing is off, if the app turned it off itself. */
+        val note: String? = null,
     )
 
     private val _status = MutableStateFlow(Status())

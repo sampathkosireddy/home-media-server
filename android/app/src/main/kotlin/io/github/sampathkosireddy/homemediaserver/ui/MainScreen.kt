@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,7 @@ import io.github.sampathkosireddy.homemediaserver.VideoAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Date
 
 private const val SOURCE_URL = "https://github.com/sampathkosireddy/home-media-server"
 
@@ -50,6 +52,7 @@ fun MainScreen() {
     val status by AppState.status.collectAsStateWithLifecycle()
     var folders by remember { mutableStateOf(settings.folders) }
     var deviceName by remember { mutableStateOf(settings.friendlyName) }
+    var idleMinutes by remember { mutableIntStateOf(settings.idleStopMinutes) }
     // Video access can be changed in Android's settings while we're away, so look again on return.
     var refreshes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshes++ }
@@ -203,6 +206,11 @@ fun MainScreen() {
                 }
             },
             onCheckUpdates = { checkForUpdates(manual = true) },
+            onIdleChange = { minutes ->
+                settings.idleStopMinutes = minutes
+                idleMinutes = minutes
+                AppState.settingsChanged()  // the running service starts counting again
+            },
             onAutoCheckChange = { on ->
                 settings.checkForUpdates = on
                 autoCheck = on
@@ -211,7 +219,9 @@ fun MainScreen() {
         )
     }
 
-    AppContent(UiState(status, deviceName, folderUi, BuildConfig.VERSION_NAME, update), actions)
+    // "11:30 pm" or "23:30", as the phone shows times.
+    val stopsAt = status.stopsAt?.let { DateFormat.getTimeFormat(context).format(Date(it)) }
+    AppContent(UiState(status, deviceName, folderUi, BuildConfig.VERSION_NAME, update, idleMinutes, stopsAt), actions)
 }
 
 private fun openAppSettings(context: Context) {

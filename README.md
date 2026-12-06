@@ -26,6 +26,11 @@ untouched.
   while the network recovers, instead of failing after about 20 seconds.
 - **Keeps the PC awake while you watch** (optional), and can start with
   Windows.
+- **Turns itself off when idle.** Sharing stops after a while with nothing
+  played (2 hours on Windows, 1 hour on Android by default; change it or turn
+  it off under **Settings → Turn off when idle**).
+- **Tells you about new versions.** Both apps check this page's releases once a
+  day and offer the download.
 - **Self-contained build.** The installed app bundles its own Python. Nothing
   is installed system-wide.
 
@@ -274,6 +279,7 @@ src/mediaserver/
   power.py        keeping the PC awake while streaming
   autostart.py    "Start with Windows"
   updates.py      once-a-day check for a newer version on GitHub
+  idle.py         turning sharing off after a while with nothing played
   theme.py        Windows accent colour and dark title bar
   web/            the window's page (HTML, CSS, JS)
 packaging/        build.py (PyInstaller build, installer, local install), installer.iss

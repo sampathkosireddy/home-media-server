@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +82,7 @@ import io.github.sampathkosireddy.homemediaserver.AppState
 import io.github.sampathkosireddy.homemediaserver.R
 import io.github.sampathkosireddy.homemediaserver.VideoAccess
 import io.github.sampathkosireddy.homemediaserver.server.StreamSession
+import io.github.sampathkosireddy.homemediaserver.server.IdleTimer
 import kotlinx.coroutines.launch
 
 /**
@@ -99,6 +103,10 @@ data class UiState(
     val folders: List<FolderUi>,
     val version: String,
     val update: UpdateUi = UpdateUi(),
+    /** Minutes with nothing played before sharing turns off; 0 means never. */
+    val idleMinutes: Int = IdleTimer.DEFAULT_MINUTES,
+    /** When sharing turns off unless something plays, as a time ("11:30 pm"). */
+    val stopsAt: String? = null,
 )
 
 /** What the update check knows. [available] is set only when it's newer than the installed version. */
@@ -125,6 +133,7 @@ class UiActions(
     val onGetUpdate: () -> Unit = {},
     val onCheckUpdates: () -> Unit = {},
     val onAutoCheckChange: (Boolean) -> Unit = {},
+    val onIdleChange: (Int) -> Unit = {},
 )
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
@@ -240,7 +249,7 @@ private fun ShareTab(
         Spacer(Modifier.height(6.dp))
         Text(
             when {
-                !status.running -> "Watch this phone's videos on your TV"
+                !status.running -> status.note ?: "Watch this phone's videos on your TV"
                 waitingForWifi -> "Join the same Wi-Fi as your TV"
                 else -> "Shows on your TV as “${state.deviceName}”"
             },
@@ -253,6 +262,14 @@ private fun ShareTab(
         if (visible && status.address != null) {
             Spacer(Modifier.height(14.dp))
             AddressChip(status.address)
+            state.stopsAt?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Turns off at $it if nothing plays",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         // One short line plus a button that fixes it.
         val problem: Triple<String, String, () -> Unit>? = when {
@@ -702,6 +719,7 @@ private fun EmptyFolders(onAdd: () -> Unit, padding: PaddingValues) {
 @Composable
 private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValues, onHowToWatch: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
+    var choosingIdle by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxSize()
@@ -712,6 +730,14 @@ private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValu
         SectionLabel("Sharing")
         Group {
             SettingRow(R.drawable.ic_tv, "Name on your TV", state.deviceName, trailing = R.drawable.ic_edit) { renaming = true }
+            RowDivider()
+            SettingRow(
+                R.drawable.ic_timer,
+                "Turn off when idle",
+                if (state.idleMinutes > 0) "After ${IdleTimer.label(state.idleMinutes)}" else "Never",
+                trailing = R.drawable.ic_chevron_right,
+                onClick = { choosingIdle = true },
+            )
             RowDivider()
             SettingRow(
                 R.drawable.ic_battery,
@@ -746,6 +772,42 @@ private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValu
         Spacer(Modifier.height(24.dp))
     }
     if (renaming) RenameDialog(state.deviceName, onDismiss = { renaming = false }, onSave = { actions.onRename(it); renaming = false })
+    if (choosingIdle) {
+        IdleDialog(state.idleMinutes, onDismiss = { choosingIdle = false }, onPick = { actions.onIdleChange(it); choosingIdle = false })
+    }
+}
+
+/** How long sharing may sit with nothing playing before it turns itself off. */
+@Composable
+private fun IdleDialog(current: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Turn off when idle") },
+        text = {
+            Column {
+                Text(
+                    "Sharing turns off when nothing plays for:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                IdleTimer.CHOICES.forEach { minutes ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = minutes == current, role = Role.RadioButton) { onPick(minutes) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = minutes == current, onClick = null)
+                        Spacer(Modifier.width(16.dp))
+                        Text(IdleTimer.label(minutes), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -899,8 +961,11 @@ private fun Sample(
     folders: List<FolderUi> = sampleFolders,
     tab: Tab = Tab.SHARE,
     update: UpdateUi = UpdateUi(upToDate = true),
+    stopsAt: String? = null,
 ) {
-    AppTheme(darkTheme = dark) { AppContent(UiState(status, "Xiaomi 17", folders, "0.2.0", update), UiActions(), tab) }
+    AppTheme(darkTheme = dark) {
+        AppContent(UiState(status, "Xiaomi 17", folders, "0.3.0", update, stopsAt = stopsAt), UiActions(), tab)
+    }
 }
 
 private val updateReady = UpdateUi(available = AppRelease("0.3.0", "https://github.com/"))
@@ -972,7 +1037,7 @@ private fun SampleSheet(dark: Boolean, content: @Composable () -> Unit) {
 @Composable private fun PreviewAddSheetDark() = SampleSheet(true) { AddFolderOptions(onDownloads = {}, onChooseFolder = {}) }
 
 @Preview(name = "14 Share on, nothing playing", widthDp = 375, heightDp = 817)
-@Composable private fun PreviewShareIdle() = Sample(false, sharing.copy(streams = emptyList()))
+@Composable private fun PreviewShareIdle() = Sample(false, sharing.copy(streams = emptyList()), stopsAt = "11:30 pm")
 
 @Preview(name = "15 Share off, no folders", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareNoFolders() = Sample(false, AppState.Status(), folders = emptyList())
@@ -1012,3 +1077,10 @@ private fun SampleSheet(dark: Boolean, content: @Composable () -> Unit) {
 
 @Preview(name = "27 Share, update available dark", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareUpdateDark() = Sample(true, sharing.copy(streams = emptyList()), update = updateReady)
+
+@Preview(name = "28 Share, turned off when idle", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewShareStoppedIdle() =
+    Sample(false, AppState.Status(note = "Turned off after 1 hour with nothing playing"))
+
+@Preview(name = "29 Idle dialog", widthDp = 375, heightDp = 600)
+@Composable private fun PreviewIdleDialog() = AppTheme(darkTheme = false) { IdleDialog(60, {}, {}) }

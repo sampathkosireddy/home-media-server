@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import APP_ID
+from .idle import DEFAULT_IDLE_MINUTES, IDLE_CHOICES
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,8 @@ class Settings:
     keep_awake: bool = True
     close_to_tray: bool = True
     device_uuid: str = ""
+    # Turn sharing off after this many minutes with nothing played; 0 means never.
+    stop_when_idle_minutes: int = DEFAULT_IDLE_MINUTES
     # Updates: look for a newer version once a day, and what the last check found.
     check_for_updates: bool = True
     update_checked_at: int = 0
@@ -57,6 +60,7 @@ _FIELD_TYPES = {
     "keep_awake": bool,
     "close_to_tray": bool,
     "device_uuid": str,
+    "stop_when_idle_minutes": int,
     "check_for_updates": bool,
     "update_checked_at": int,
     "latest_version": str,
@@ -90,6 +94,8 @@ class Config:
             settings.friendly_name = default_friendly_name()
         if not 1024 <= settings.media_port <= 65535:
             settings.media_port = 8200
+        if settings.stop_when_idle_minutes not in IDLE_CHOICES:
+            settings.stop_when_idle_minutes = DEFAULT_IDLE_MINUTES
         if not settings.device_uuid:
             settings.device_uuid = str(uuid.uuid4())
             self._save(settings)

@@ -16,6 +16,7 @@ from . import APP_ID
 from .config import Config
 from .dlna.ssdp import SSDPServer
 from .httpserver import make_server
+from .idle import IdleTimer
 from .lan_app import create_lan_app
 from .library import Library, count_media_files
 from .netinfo import network_status
@@ -41,6 +42,7 @@ class AppContext:
     def __init__(self, config: Config):
         self.config = config
         self.streams = StreamRegistry()
+        self.activity = IdleTimer()  # touched when someone browses or plays
         self.update_id = 1
         settings = config.get()
         self.library = Library(settings.folders, title=settings.friendly_name)

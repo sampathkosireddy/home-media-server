@@ -29,6 +29,7 @@ class LanServerTest {
     private lateinit var server: HttpServer
     private val streams = StreamRegistry()
     private var port = 0
+    private var activity = 0
 
     @Before
     fun setUp() {
@@ -44,7 +45,7 @@ class LanServerTest {
             override val updateId = 7
             override fun icon(size: Int) = if (size == 48) byteArrayOf(1, 2, 3) else null
         }
-        server = HttpServer(LanHandler(info, streams), maxThreads = 4)
+        server = HttpServer(LanHandler(info, streams, onActivity = { activity++ }), maxThreads = 4)
         port = server.start(0)
     }
 
@@ -75,6 +76,21 @@ class LanServerTest {
     }
 
     private fun Element.title() = getElementsByTagName("dc:title").item(0).textContent
+
+    @Test
+    fun onlyBrowsingAndPlayingCountAsActivity() {
+        // What TVs fetch on their own while discovering servers doesn't keep sharing on.
+        rawRequest(port, "GET", "/dlna/description.xml")
+        rawRequest(port, "GET", "/dlna/icon-48.png")
+        rawRequest(port, "SUBSCRIBE", "/dlna/event/ContentDirectory")
+        assertEquals(0, activity)
+        browse("0")
+        assertEquals(1, activity)
+        val (_, didl) = browse(rid)
+        val url = didl.children("item").first().getElementsByTagName("res").item(0).textContent
+        rawRequest(port, "GET", URI(url).rawPath, mapOf("Range" to "bytes=0-9"))
+        assertEquals(3, activity)
+    }
 
     @Test
     fun descriptionAndServiceDocuments() {

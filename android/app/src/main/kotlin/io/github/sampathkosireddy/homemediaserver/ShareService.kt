@@ -17,6 +17,7 @@ import androidx.core.app.ServiceCompat
 import io.github.sampathkosireddy.homemediaserver.dlna.Library
 import io.github.sampathkosireddy.homemediaserver.dlna.SsdpServer
 import io.github.sampathkosireddy.homemediaserver.server.HttpServer
+import io.github.sampathkosireddy.homemediaserver.server.IdleTimer
 import io.github.sampathkosireddy.homemediaserver.server.LanHandler
 import io.github.sampathkosireddy.homemediaserver.server.ServerInfo
 import io.github.sampathkosireddy.homemediaserver.server.StreamRegistry
@@ -45,6 +46,7 @@ class ShareService : Service() {
         private const val ACTION_STOP = "io.github.sampathkosireddy.homemediaserver.STOP"
         private const val CHANNEL_ID = "sharing"
         private const val NOTIFICATION_ID = 1
+        private const val STOPPED_NOTIFICATION_ID = 2
         const val PREFERRED_PORT = 8200
         /** Release the wake lock this long after the last stream ends. */
         private const val IDLE_RELEASE_MS = 60_000L
@@ -68,6 +70,7 @@ class ShareService : Service() {
     private lateinit var storage: PhoneStorage
     private lateinit var wifi: WifiWatcher
     private val streams = StreamRegistry(log = ::log)
+    private val idle = IdleTimer()
     private var http: HttpServer? = null
     private var ssdp: SsdpServer? = null
     @Volatile private var library: Library? = null
@@ -127,6 +130,8 @@ class ShareService : Service() {
     private fun startSharing() {
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scope = s
+        idle.touch()
+        getSystemService(NotificationManager::class.java).cancel(STOPPED_NOTIFICATION_ID)
         acquireNetworkLocks()
         wifi.start()
         rebuildLibrary()
@@ -143,6 +148,7 @@ class ShareService : Service() {
         }
         s.launch {
             AppState.settingsChanged.collect {
+                idle.touch()  // changing a setting counts as using the app
                 rebuildLibrary()
                 updateId.incrementAndGet()
                 withContext(Dispatchers.IO) { runCatching { ssdp?.reannounce() } }  // the name may have changed
@@ -159,7 +165,7 @@ class ShareService : Service() {
     }
 
     private fun startServers(): Boolean {
-        val server = HttpServer(LanHandler(info, streams, ::log), maxThreads = 24,
+        val server = HttpServer(LanHandler(info, streams, ::log, onActivity = idle::touch), maxThreads = 24,
             serverHeader = "Android UPnP/1.0 HomeMediaServer/${BuildConfig.VERSION_NAME}", log = ::log)
         // Prefer a fixed port so the address stays the same; fall back to any free one.
         port = (listOf(PREFERRED_PORT) + (PREFERRED_PORT + 1..PREFERRED_PORT + 9) + listOf(0))
@@ -208,9 +214,14 @@ class ShareService : Service() {
             val now = System.currentTimeMillis()
             if (active) {
                 lastActive = now
+                idle.touch()
                 holdStreamingLocks()
             } else if (now - lastActive > IDLE_RELEASE_MS) {
                 releaseStreamingLocks()
+            }
+            if (idle.expired(settings.idleStopMinutes)) {
+                stopBecauseIdle()
+                return
             }
             refreshStatus()
             delay(2000)
@@ -230,6 +241,7 @@ class ShareService : Service() {
             address = addr?.let { "${it.ip.hostAddress}:$port" },
             error = error,
             streams = streams.sessions(),
+            stopsAt = if (addr != null && !streams.anyActive()) idle.stopsAt(settings.idleStopMinutes) else null,
         ))
         val text = when {
             addr == null -> "Waiting for Wi-Fi"
@@ -241,10 +253,29 @@ class ShareService : Service() {
         }
     }
 
+    /** Nothing was played for the chosen time: turn sharing off, and say why. */
+    private fun stopBecauseIdle() {
+        val label = IdleTimer.label(settings.idleStopMinutes)
+        log("Nothing played for $label; sharing stopped")
+        stopSharing()
+        AppState.update(AppState.Status(running = false, note = "Turned off after $label with nothing playing"))
+        getSystemService(NotificationManager::class.java).notify(STOPPED_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Stopped sharing")
+                .setContentText("Nothing played for $label")
+                .setContentIntent(openAppIntent())
+                .setAutoCancel(true)
+                .build())
+        stopSelf()
+    }
+
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(this, 0,
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = openAppIntent()
         val stop = PendingIntent.getService(this, 1,
             Intent(this, ShareService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

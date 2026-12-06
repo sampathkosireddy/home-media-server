@@ -1,6 +1,6 @@
 [project]
 name = "home-media-server"
-version = "0.2.1"
+version = "0.3.0"
 description = "Share folders from a Windows PC with VLC, Nova or Kodi on your TV over DLNA."
 license = "MIT"
 license-files = ["LICENSE"]

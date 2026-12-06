@@ -17,6 +17,7 @@ from . import APP_ID, APP_NAME, __version__
 from .config import Config, app_data_dir
 from .controller import AppContext, BackgroundTasks, ServerController
 from .httpserver import make_server
+from .idle import IdleWatcher, idle_label
 from .theme import match_title_bar, windows_dark_mode
 from .ui_api import create_ui_app
 from .updates import Release, UpdateChecker
@@ -184,7 +185,8 @@ def work_area(window) -> tuple[int, int, int, int] | None:
 
 
 class Tray:
-    def __init__(self, controller: ServerController, updates: UpdateChecker, on_open, on_quit):
+    def __init__(self, controller: ServerController, updates: UpdateChecker, idle: IdleWatcher,
+                 on_open, on_quit):
         import pystray
 
         from .icon import make_icon
@@ -214,6 +216,8 @@ class Tray:
         self.icon = pystray.Icon(APP_ID, make_icon(64), APP_NAME, menu)
         controller.on_state_change(self.refresh)
         updates.on_new_release(self._announce)
+        idle.on_idle_stop(lambda minutes: self.notify(
+            f"Stopped sharing: nothing played for {idle_label(minutes)}."))
 
     def _announce(self, release: Release) -> None:
         self.refresh()
@@ -317,7 +321,7 @@ def hide_on_close(quitting: bool, close_to_tray: bool, sharing: bool) -> bool:
 
 
 def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerController,
-            bridge: WindowBridge, updates: UpdateChecker) -> None:
+            bridge: WindowBridge, updates: UpdateChecker, idle: IdleWatcher) -> None:
     import webview
 
     enable_sharp_scaling()
@@ -334,7 +338,7 @@ def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerCon
         quitting.set()
         window.destroy()
 
-    tray = Tray(controller, updates, on_open=bridge.show, on_quit=quit_app)
+    tray = Tray(controller, updates, idle, on_open=bridge.show, on_quit=quit_app)
 
     def on_closing():
         if not hide_on_close(quitting.is_set(), ctx.config.get().close_to_tray,
@@ -382,10 +386,12 @@ def main(argv: list[str] | None = None) -> int:
     tasks.start()
     updates = UpdateChecker(ctx.config)
     updates.start()
+    idle = IdleWatcher(ctx, controller)
+    idle.start()
 
     token = secrets.token_urlsafe(24)
     bridge = None if args.headless else WindowBridge()
-    ui_app = create_ui_app(ctx, controller, tasks, token, bridge, updates)
+    ui_app = create_ui_app(ctx, controller, tasks, token, bridge, updates, idle)
     ui = UiServer(ui_app)
     port = ui.start()
     ui_app.config["ALLOWED_HOSTS"] = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -398,12 +404,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.headless:
             run_headless(ui_url)
         else:
-            run_gui(ui_url, args.minimized, ctx, controller, bridge, updates)
+            run_gui(ui_url, args.minimized, ctx, controller, bridge, updates, idle)
     finally:
         log.info("Shutting down")
         controller.stop()
         tasks.stop()
         updates.stop()
+        idle.stop()
         ui.stop()
         remove_instance_file()
     return 0

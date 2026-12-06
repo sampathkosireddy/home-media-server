@@ -3,6 +3,7 @@ package io.github.sampathkosireddy.homemediaserver
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import io.github.sampathkosireddy.homemediaserver.server.IdleTimer
 import java.util.UUID
 
 /**
@@ -26,6 +27,12 @@ class AppSettings(context: Context) {
     var askedVideoAccess: Boolean
         get() = prefs.getBoolean(KEY_ASKED_VIDEOS, false)
         set(value) = prefs.edit().putBoolean(KEY_ASKED_VIDEOS, value).apply()
+
+    /** Turn sharing off after this many minutes with nothing played; 0 means never. */
+    var idleStopMinutes: Int
+        get() = prefs.getInt(KEY_IDLE_STOP, IdleTimer.DEFAULT_MINUTES).takeIf { it in IdleTimer.CHOICES }
+            ?: IdleTimer.DEFAULT_MINUTES
+        set(value) = prefs.edit().putInt(KEY_IDLE_STOP, value).apply()
 
     /** Look for a newer version once a day. */
     var checkForUpdates: Boolean
@@ -66,6 +73,7 @@ class AppSettings(context: Context) {
         private const val KEY_UUID = "device_uuid"
         private const val KEY_ASKED_VIDEOS = "asked_video_access"
         private const val KEY_CHECK_UPDATES = "check_for_updates"
+        private const val KEY_IDLE_STOP = "idle_stop_minutes"
         private const val KEY_CHECKED_AT = "update_checked_at"
         private const val KEY_RELEASE_VERSION = "newest_release_version"
         private const val KEY_RELEASE_URL = "newest_release_url"

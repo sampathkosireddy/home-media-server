@@ -35,6 +35,8 @@ class LanHandler(
     private val info: ServerInfo,
     private val streams: StreamRegistry,
     private val log: (String) -> Unit = {},
+    /** Called when someone browses or plays (not for discovery), for the idle timer. */
+    private val onActivity: () -> Unit = {},
 ) : HttpHandler {
     companion object {
         const val CHUNK_SIZE = 256 * 1024
@@ -51,10 +53,12 @@ class LanHandler(
         return when {
             path.startsWith("/media/") -> {
                 if (method != "GET" && method != "HEAD") return notAllowed()
+                onActivity()
                 media(Ids.percentDecode(path.removePrefix("/media/")), request)
             }
             path.startsWith("/dlna/control/") -> {
                 if (method != "POST") return notAllowed()
+                onActivity()
                 control(path.removePrefix("/dlna/control/"), request)
             }
             path.startsWith("/dlna/event/") -> events(request)
