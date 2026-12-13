@@ -1,4 +1,4 @@
-; Inno Setup script for HomeMediaServer-Setup-<version>.exe.
+; Inno Setup script for HomeStream-Setup-<version>.exe.
 ;
 ; Build it with:  uv run python packaging/build.py --installer
 ; which builds the app first and passes AppVersion, AppFiles, IconFile and
@@ -6,6 +6,9 @@
 ;
 ; The installer is per-user: no admin rights, installs to
 ; %LOCALAPPDATA%\Programs\HomeMediaServer, and adds an "Apps & features" entry.
+;
+; The app was called Home Media Server until 0.3.0. The program file, its folder and the
+; AppId keep that name so that newer versions update the installed copy in place.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -20,7 +23,8 @@
   #define OutputDir "..\dist"
 #endif
 
-#define AppName "Home Media Server"
+#define AppName "HomeStream"
+#define OldAppName "Home Media Server"
 #define AppExe "HomeMediaServer.exe"
 
 [Setup]
@@ -39,13 +43,16 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=HomeMediaServer-Setup-{#AppVersion}
+OutputBaseFilename=HomeStream-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 ; A running copy is closed by the code below, which knows it lives in the tray.
 CloseApplications=no
+; Windows keeps a copy of each program's icon and goes on showing it after the program file
+; changes. This makes Setup tell Windows to load icons afresh, so a new icon shows at once.
+ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -53,6 +60,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [InstallDelete]
 ; Clear out the previous version's libraries so stale files can't be loaded.
 Type: filesandordirs; Name: "{app}\_internal"
+; Shortcuts under the app's earlier name, so there aren't two of each.
+Type: files; Name: "{autoprograms}\{#OldAppName}.lnk"
+Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
 
 [Files]
 Source: "{#AppFiles}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

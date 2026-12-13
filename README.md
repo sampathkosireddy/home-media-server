@@ -1,4 +1,6 @@
-# Home Media Server
+# HomeStream
+
+<img src="design/homestream.svg" width="96" alt="The HomeStream icon: an armchair with a play button">
 
 Small apps for **Windows** and **Android** that share folders from your PC or
 phone with media players on your TV. Players such as VLC, Nova Video Player and
@@ -8,6 +10,9 @@ Kodi on Google TV / Android TV find the PC or phone on their own over DLNA
 Files are sent as they are, with no transcoding. The player on the TV decodes
 them, so the PC or phone does very little work and the picture and sound are
 untouched.
+
+Until version 0.3.0 the apps were called Home Media Server. Some folder and file
+names on your PC still use that name, so that updates keep your settings.
 
 ## Features
 
@@ -20,6 +25,8 @@ untouched.
   sharing on or off, and see what's streaming right now.
 - **Android app.** Share folders from your phone the same way. It keeps sharing
   with the screen off, so you can lock the phone during a movie.
+  Its home-screen icon follows the phone's light or dark theme where the home
+  screen allows; **Settings → App icon** fixes it to white or black.
 - **Copes with unusual names.** Folders and files with spaces, symbols or
   non-Latin scripts work, including in players that mangle such names.
 - **Rides out short Wi-Fi drops.** TV connections stay open for up to 2 minutes
@@ -62,7 +69,7 @@ handle almost everything.
 
 ## Install on Windows
 
-1. Download `HomeMediaServer-Setup-<version>.exe` from the
+1. Download `HomeStream-Setup-<version>.exe` from the
    [Releases](../../releases) page.
 2. Run it. The installer isn't code-signed, so Windows may say *"Windows
    protected your PC"*. Click **More info → Run anyway**.
@@ -76,7 +83,7 @@ and shows a **Download** button (and a tray notification) when a newer version
 is out. The check sends nothing but the request itself; turn it off under
 **Settings → Check automatically**.
 
-To uninstall, go to *Settings → Apps → Installed apps → Home Media Server →
+To uninstall, go to *Settings → Apps → Installed apps → HomeStream →
 Uninstall*. This also turns off "Start with Windows". Your settings in
 `%APPDATA%\HomeMediaServer` are kept.
 
@@ -89,7 +96,7 @@ uv run python packaging/build.py --installer
 ```
 
 This builds the app with PyInstaller into `dist\HomeMediaServer`. Then Inno
-Setup turns that into the installer, `dist\HomeMediaServer-Setup-<version>.exe`.
+Setup turns that into the installer, `dist\HomeStream-Setup-<version>.exe`.
 
 Other ways to run the build script:
 
@@ -100,11 +107,11 @@ Other ways to run the build script:
 
 ## Install on Android
 
-1. On the phone, download `HomeMediaServer-<version>.apk` from the
+1. On the phone, download `HomeStream-<version>.apk` from the
    [Releases](../../releases) page. Look for the releases named "Android".
 2. Open the file. The first time, Android asks you to allow your browser or file
    manager to install apps: allow it, go back, and tap **Install**.
-3. Open **Home Media Server**:
+3. Open **HomeStream**:
    1. In **Folders**, tap **Add folder**. Choose **Download folder** to share
       the videos you've downloaded; the app asks for access to your videos,
       because Android's folder picker won't choose Download itself. Or choose
@@ -146,7 +153,7 @@ key.
    Wi-Fi (or Ethernet) → your network → Network profile type → Private*. On a
    Public network, Windows blocks the TV's discovery requests. The app shows a
    warning while the network is Public.
-2. **Open Home Media Server** and allow the Windows Firewall prompt when
+2. **Open HomeStream** and allow the Windows Firewall prompt when
    sharing starts. Tick **Private networks**. If the prompt was dismissed, the
    app shows a banner with steps to allow it.
 3. **Add folders:** under **Shared folders**, click **Browse** next to "Add a
@@ -281,9 +288,13 @@ src/mediaserver/
   updates.py      once-a-day check for a newer version on GitHub
   idle.py         turning sharing off after a while with nothing played
   theme.py        Windows accent colour and dark title bar
+  icon.py         the app icon, drawn in code from the same paths as design/*.svg
   web/            the window's page (HTML, CSS, JS)
 packaging/        build.py (PyInstaller build, installer, local install), installer.iss
-                  (Inno Setup script), launcher.py
+                  (Inno Setup script), launcher.py, make_icons.py (writes the Android
+                  icon files and design/*.svg from icon.py)
+design/           the icon as SVG: on its own (as on Windows), simplified for 16 to 32
+                  pixels, on white and on black (as on Android), and in one colour
 tests/            pytest suite
 android/          the Android app (Kotlin, Jetpack Compose)
   app/src/main/kotlin/.../

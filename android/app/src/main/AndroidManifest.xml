@@ -27,15 +27,55 @@
         android:theme="@style/Theme.HomeMediaServer">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".AppActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Home-screen icons. One is on at a time; Settings > App icon switches between
+             them (AppIcon.kt). The first follows the phone's light or dark theme where the
+             home screen allows, and keeps the name the launcher entry had up to 0.3.0, so an
+             icon that is already on someone's home screen stays where it is. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".AppActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LightIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_light"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".DarkIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Not a way into the app. AppIcon.kt turns this on and off to tell the home screen
+             that the app changed, which makes it draw the icon again after a theme change. -->
+        <activity-alias
+            android:name=".IconNudge"
+            android:enabled="false"
+            android:exported="false"
+            android:targetActivity=".AppActivity" />
 
         <!-- Serves the TV while sharing is on, including with the screen off. -->
         <service

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.sampathkosireddy.homemediaserver.AppIcon
 import io.github.sampathkosireddy.homemediaserver.AppRelease
 import io.github.sampathkosireddy.homemediaserver.AppSettings
 import io.github.sampathkosireddy.homemediaserver.AppState
@@ -107,6 +109,8 @@ data class UiState(
     val idleMinutes: Int = IdleTimer.DEFAULT_MINUTES,
     /** When sharing turns off unless something plays, as a time ("11:30 pm"). */
     val stopsAt: String? = null,
+    /** Which home-screen icon is on. */
+    val appIcon: AppIcon = AppIcon.MATCH_THEME,
 )
 
 /** What the update check knows. [available] is set only when it's newer than the installed version. */
@@ -134,6 +138,7 @@ class UiActions(
     val onCheckUpdates: () -> Unit = {},
     val onAutoCheckChange: (Boolean) -> Unit = {},
     val onIdleChange: (Int) -> Unit = {},
+    val onAppIconChange: (AppIcon) -> Unit = {},
 )
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
@@ -165,9 +170,9 @@ fun AppContent(state: UiState, actions: UiActions, initialTab: Tab = Tab.SHARE) 
                 title = {
                     if (tab == Tab.SHARE) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(30.dp))
+                            Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(32.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text("Home Media Server", fontWeight = FontWeight.SemiBold)
+                            Text("HomeStream", fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Text(if (tab == Tab.FOLDERS) "Shared folders" else "Settings", fontWeight = FontWeight.SemiBold)
@@ -311,23 +316,23 @@ private fun ShareButton(
     warningContent: Color = Color(0xFF3D2600),
 ) {
     val scheme = MaterialTheme.colorScheme
-    // Off is pale blue in light mode, but grey in dark mode, where the dark
-    // theme's blue container looks too much like "sharing".
+    // Off is pale mint in light mode, but grey in dark mode, where the dark
+    // theme's teal container looks too much like "sharing".
     val dark = scheme.surface.luminance() < 0.5f
     val offFill = if (dark) scheme.surfaceContainerHighest else scheme.primaryContainer
-    // Sharing is the brand blue in both modes, so white stays readable on it.
+    // Sharing is the icon's teal with its navy on top, in both modes.
     val fill by animateColorAsState(
         when {
             !sharing -> offFill
             warning -> warningFill
-            else -> Color(0xFF2563EB)
+            else -> BrandTeal
         },
         label = "fill",
     )
     val content = when {
         !sharing -> scheme.primary
         warning -> warningContent
-        else -> Color.White
+        else -> BrandNavy
     }
     Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
         if (sharing) PulseRings(fill)
@@ -720,6 +725,7 @@ private fun EmptyFolders(onAdd: () -> Unit, padding: PaddingValues) {
 private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValues, onHowToWatch: () -> Unit) {
     var renaming by remember { mutableStateOf(false) }
     var choosingIdle by remember { mutableStateOf(false) }
+    var choosingIcon by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxSize()
@@ -761,6 +767,11 @@ private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValu
             RowDivider()
             SwitchRow(R.drawable.ic_sync, "Check automatically", "Once a day, from GitHub", update.autoCheck, actions.onAutoCheckChange)
         }
+        SectionLabel("Appearance")
+        Group {
+            SettingRow(R.drawable.ic_notification, "App icon", state.appIcon.label,
+                trailing = R.drawable.ic_chevron_right, onClick = { choosingIcon = true })
+        }
         SectionLabel("Help & about")
         Group {
             SettingRow(R.drawable.ic_help, "How to watch on your TV", "VLC, Nova or Kodi",
@@ -775,6 +786,62 @@ private fun SettingsTab(state: UiState, actions: UiActions, padding: PaddingValu
     if (choosingIdle) {
         IdleDialog(state.idleMinutes, onDismiss = { choosingIdle = false }, onPick = { actions.onIdleChange(it); choosingIdle = false })
     }
+    if (choosingIcon) {
+        AppIconDialog(state.appIcon, onDismiss = { choosingIcon = false }, onPick = { actions.onAppIconChange(it); choosingIcon = false })
+    }
+}
+
+/** True in the app's dark theme (which previews can set apart from the phone's). */
+@Composable
+private fun isDark(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+/** Which icon the home screen shows: the same chair on white, on black, or on whichever suits the phone's theme. */
+@Composable
+private fun AppIconDialog(current: AppIcon, onDismiss: () -> Unit, onPick: (AppIcon) -> Unit) {
+    val phoneIsDark = isDark()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("App icon") },
+        text = {
+            Column {
+                AppIcon.entries.forEach { icon ->
+                    val dark = if (icon == AppIcon.MATCH_THEME) phoneIsDark else icon == AppIcon.DARK
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = icon == current, role = Role.RadioButton) { onPick(icon) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = icon == current, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .background(if (dark) Color.Black else Color.White, CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(30.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(icon.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(icon.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "The home screen can take a few seconds to change. If the icon goes missing, add it again " +
+                        "from your app list. Some phones only follow the theme after a restart.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** How long sharing may sit with nothing playing before it turns itself off. */
@@ -964,11 +1031,11 @@ private fun Sample(
     stopsAt: String? = null,
 ) {
     AppTheme(darkTheme = dark) {
-        AppContent(UiState(status, "Xiaomi 17", folders, "0.3.0", update, stopsAt = stopsAt), UiActions(), tab)
+        AppContent(UiState(status, "Xiaomi 17", folders, "0.3.1", update, stopsAt = stopsAt), UiActions(), tab)
     }
 }
 
-private val updateReady = UpdateUi(available = AppRelease("0.3.0", "https://github.com/"))
+private val updateReady = UpdateUi(available = AppRelease("0.4.0", "https://github.com/"))
 
 @Preview(name = "1 Share off", widthDp = 375, heightDp = 817)
 @Composable private fun PreviewShareOff() = Sample(false, AppState.Status())
@@ -1084,3 +1151,9 @@ private fun SampleSheet(dark: Boolean, content: @Composable () -> Unit) {
 
 @Preview(name = "29 Idle dialog", widthDp = 375, heightDp = 600)
 @Composable private fun PreviewIdleDialog() = AppTheme(darkTheme = false) { IdleDialog(60, {}, {}) }
+
+@Preview(name = "30 App icon dialog", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewAppIconDialog() = AppTheme(darkTheme = false) { AppIconDialog(AppIcon.MATCH_THEME, {}, {}) }
+
+@Preview(name = "31 App icon dialog dark", widthDp = 375, heightDp = 817)
+@Composable private fun PreviewAppIconDialogDark() = AppTheme(darkTheme = true) { AppIconDialog(AppIcon.DARK, {}, {}) }

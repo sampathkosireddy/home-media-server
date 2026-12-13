@@ -37,7 +37,7 @@ class LanServerTest {
         rid = rootIdFor(root.path)
         val library = Library(listOf(Root(rid, root.path, "Videos")), FileStorage())
         val info = object : ServerInfo {
-            override val appName = "Home Media Server"
+            override val appName = "HomeStream"
             override val version = "0.1.0"
             override val friendlyName = "Test phone & co"
             override val deviceUuid = "11111111-2222-3333-4444-555555555555"

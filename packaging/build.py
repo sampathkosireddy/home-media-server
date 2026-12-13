@@ -1,8 +1,8 @@
-"""Build Home Media Server as a standalone Windows app, its installer, or install it here.
+"""Build HomeStream as a standalone Windows app, its installer, or install it here.
 
     uv run python packaging/build.py              build into dist/HomeMediaServer/
     uv run python packaging/build.py --installer  build, then make the installer
-                                                  dist/HomeMediaServer-Setup-<version>.exe
+                                                  dist/HomeStream-Setup-<version>.exe
                                                   (needs Inno Setup 6)
     uv run python packaging/build.py --install    build, copy to %LOCALAPPDATA%\\Programs,
                                                   and add Desktop + Start menu shortcuts
@@ -26,20 +26,39 @@ import psutil
 ROOT = Path(__file__).resolve().parent.parent
 BUILD_DIR = ROOT / "build"
 DIST_DIR = ROOT / "dist"
-APP_NAME = "Home Media Server"
+APP_NAME = "HomeStream"
+# The app was first called Home Media Server. The program file and its folders keep that name,
+# so an installed copy, "Start with Windows" and the firewall rule carry over when it updates.
 EXE_NAME = "HomeMediaServer"
+OLD_SHORTCUT = "Home Media Server.lnk"
 INSTALL_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / EXE_NAME
 SHORTCUT = f"{APP_NAME}.lnk"
 INSTALLER_SCRIPT = ROOT / "packaging" / "installer.iss"
 
 
 def make_ico() -> Path:
-    from mediaserver.icon import make_icon
+    from mediaserver.icon import save_ico
 
     BUILD_DIR.mkdir(exist_ok=True)
     path = BUILD_DIR / "app.ico"
-    sizes = [(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)]
-    make_icon(256).save(path, format="ICO", sizes=sizes)
+    save_ico(path)
+    return path
+
+
+def make_version_file() -> Path:
+    """What Windows shows for the program file: its name in Task Manager and the firewall prompt."""
+    from mediaserver import __version__
+
+    numbers = tuple(int(n) for n in (__version__.split(".") + ["0"] * 4)[:4])
+    strings = {"FileDescription": APP_NAME, "ProductName": APP_NAME, "FileVersion": __version__,
+               "ProductVersion": __version__, "InternalName": EXE_NAME, "OriginalFilename": f"{EXE_NAME}.exe"}
+    table = ", ".join(f"StringStruct({k!r}, {v!r})" for k, v in strings.items())
+    path = BUILD_DIR / "version.txt"
+    path.write_text(
+        f"VSVersionInfo(ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, mask=0x3f, flags=0x0, "
+        "OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)), "
+        f"kids=[StringFileInfo([StringTable('040904B0', [{table}])]), "
+        "VarFileInfo([VarStruct('Translation', [1033, 1200])])])\n", encoding="utf-8")
     return path
 
 
@@ -54,6 +73,7 @@ def build() -> Path:
         "--windowed",            # no console window
         "--noconfirm", "--clean",
         "--icon", str(icon),
+        "--version-file", str(make_version_file()),
         "--add-data", f"{web}{os.pathsep}mediaserver/web",
         "--collect-submodules", "mediaserver",
         "--hidden-import", "pystray._win32",
@@ -91,7 +111,7 @@ def make_installer(built: Path) -> Path:
                     f"/DIconFile={BUILD_DIR / 'app.ico'}",
                     f"/DOutputDir={DIST_DIR}",
                     str(INSTALLER_SCRIPT)], check=True)
-    out = DIST_DIR / f"{EXE_NAME}-Setup-{__version__}.exe"
+    out = DIST_DIR / f"{APP_NAME}-Setup-{__version__}.exe"
     print(f"Built {out}")
     return out
 
@@ -110,7 +130,7 @@ def stop_running_copy() -> None:
     procs = running_from(INSTALL_DIR)
     if not procs:
         return
-    print("Stopping the running Home Media Server...")
+    print(f"Stopping the running {APP_NAME}...")
     for proc in procs:
         proc.kill()
     psutil.wait_procs(procs, timeout=10)
@@ -133,6 +153,7 @@ def create_shortcuts(exe: Path) -> None:
     _powershell(f"""
         $shell = New-Object -ComObject WScript.Shell
         foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {{
+            Remove-Item -LiteralPath (Join-Path $dir {_ps_quote(OLD_SHORTCUT)}) -ErrorAction SilentlyContinue
             $lnk = $shell.CreateShortcut((Join-Path $dir {_ps_quote(SHORTCUT)}))
             $lnk.TargetPath = {_ps_quote(exe)}
             $lnk.WorkingDirectory = {_ps_quote(exe.parent)}
@@ -148,6 +169,7 @@ def remove_shortcuts() -> None:
     _powershell(f"""
         foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {{
             Remove-Item -LiteralPath (Join-Path $dir {_ps_quote(SHORTCUT)}) -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path $dir {_ps_quote(OLD_SHORTCUT)}) -ErrorAction SilentlyContinue
         }}
     """)
 
@@ -196,7 +218,7 @@ def main() -> int:
     group.add_argument("--install", action="store_true", help="build, install and add shortcuts")
     group.add_argument("--uninstall", action="store_true", help="remove what --install added")
     group.add_argument("--installer", action="store_true",
-                       help="build, then make dist/HomeMediaServer-Setup-<version>.exe (needs Inno Setup 6)")
+                       help="build, then make dist/HomeStream-Setup-<version>.exe (needs Inno Setup 6)")
     args = parser.parse_args()
     if args.uninstall:
         uninstall()

@@ -470,7 +470,7 @@ function showView(next, focus = true) {
   $("back").hidden = home;
   $("open-help").hidden = !home;
   $("open-settings").hidden = !home;
-  $("page-title").textContent = home ? "Home Media Server" : "Settings";
+  $("page-title").textContent = home ? "HomeStream" : "Settings";
   window.scrollTo(0, 0);
   if (focus) (home ? $("open-settings") : $("back")).focus();
 }

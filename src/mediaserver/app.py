@@ -189,7 +189,7 @@ class Tray:
                  on_open, on_quit):
         import pystray
 
-        from .icon import make_icon
+        from .icon import tray_icon
 
         def toggle():
             threading.Thread(
@@ -213,7 +213,7 @@ class Tray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda: on_quit()),
         )
-        self.icon = pystray.Icon(APP_ID, make_icon(64), APP_NAME, menu)
+        self.icon = pystray.Icon(APP_ID, tray_icon(), APP_NAME, menu)
         controller.on_state_change(self.refresh)
         updates.on_new_release(self._announce)
         idle.on_idle_stop(lambda minutes: self.notify(

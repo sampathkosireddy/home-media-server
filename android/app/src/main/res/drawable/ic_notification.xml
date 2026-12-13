@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status bar icon: a TV with a play button, white on transparent. -->
+<!-- Status bar icon: the armchair, white on transparent. Made by packaging/make_icons.py: don't edit by hand. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M4,5h16a2,2 0,0 1,2 2v9a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2V7a2,2 0,0 1,2 -2z M4,7v9h16V7z M8,19.5h8v1.5H8z M10,9l5,2.5l-5,2.5z" />
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="1.4" android:scaleY="1.4">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M512 212C381.39 212 258.07 229.18 290.38 428.74C339.86 440.89 379.3 482.09 390.28 544.71C398.98 594.35 400.82 598 450 598H574C623.18 598 625.02 594.35 633.72 544.71C644.7 482.09 684.14 440.89 733.62 428.74C765.93 229.18 642.61 212 512 212ZM426 329.8A25 25 0 0 1 463.5 308.15L602.41 388.35A25 25 0 0 1 602.41 431.65L463.5 511.85A25 25 0 0 1 426 490.2ZM297 767.57C257.49 759.07 234.92 728.54 225 681C222.94 671.11 222.62 637.28 200 614C192.49 606.27 178 586.68 178 559C178 514 212.1 473 259 473C300.82 473 334.12 502.34 343 553C355.02 621.52 372.05 646 450 646H574C651.95 646 668.98 621.52 681 553C689.88 502.34 723.18 473 765 473C811.9 473 846 514 846 559C846 586.68 831.51 606.27 824 614C801.38 637.28 801.06 671.11 799 681C789.08 728.54 766.51 759.07 727 767.57V787A25 25 0 0 1 702 812H676A25 25 0 0 1 651 787V770H373V787A25 25 0 0 1 348 812H322A25 25 0 0 1 297 787Z" />
+    </group>
 </vector>

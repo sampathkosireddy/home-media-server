@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen icon in one colour, which Android 13+ tints for themed icons. Made by packaging/make_icons.py: don't edit by hand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group android:translateX="256" android:translateY="256">
+        <group android:pivotX="512" android:pivotY="512" android:scaleX="1.18" android:scaleY="1.18">
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M512 212C375.58 212 247.11 230.75 295.63 456.47C330.49 469.47 357.34 501.65 365.65 549.03C376.17 609 386.15 623 450 623H574C637.85 623 647.83 609 658.35 549.03C666.66 501.65 693.51 469.47 728.37 456.47C776.89 230.75 648.42 212 512 212ZM426 329.8A25 25 0 0 1 463.5 308.15L602.41 388.35A25 25 0 0 1 602.41 431.65L463.5 511.85A25 25 0 0 1 426 490.2Z" />
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M297 767.57C257.49 759.07 234.92 728.54 225 681C222.94 671.11 222.62 637.28 200 614C192.49 606.27 178 586.68 178 559C178 514 212.1 473 259 473C300.82 473 334.12 502.34 343 553C355.02 621.52 372.05 646 450 646H574C651.95 646 668.98 621.52 681 553C689.88 502.34 723.18 473 765 473C811.9 473 846 514 846 559C846 586.68 831.51 606.27 824 614C801.38 637.28 801.06 671.11 799 681C789.08 728.54 766.51 759.07 727 767.57V787A25 25 0 0 1 702 812H676A25 25 0 0 1 651 787V770H373V787A25 25 0 0 1 348 812H322A25 25 0 0 1 297 787Z" />
+        </group>
+    </group>
+</vector>

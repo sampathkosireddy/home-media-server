@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.sampathkosireddy.homemediaserver.AppIcon
 import io.github.sampathkosireddy.homemediaserver.AppSettings
 import io.github.sampathkosireddy.homemediaserver.AppState
 import io.github.sampathkosireddy.homemediaserver.BuildConfig
@@ -53,6 +54,7 @@ fun MainScreen() {
     var folders by remember { mutableStateOf(settings.folders) }
     var deviceName by remember { mutableStateOf(settings.friendlyName) }
     var idleMinutes by remember { mutableIntStateOf(settings.idleStopMinutes) }
+    var appIcon by remember { mutableStateOf(AppIcon.current(context)) }
     // Video access can be changed in Android's settings while we're away, so look again on return.
     var refreshes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshes++ }
@@ -206,6 +208,10 @@ fun MainScreen() {
                 }
             },
             onCheckUpdates = { checkForUpdates(manual = true) },
+            onAppIconChange = { icon ->
+                AppIcon.choose(context, icon)
+                appIcon = AppIcon.current(context)
+            },
             onIdleChange = { minutes ->
                 settings.idleStopMinutes = minutes
                 idleMinutes = minutes
@@ -221,7 +227,7 @@ fun MainScreen() {
 
     // "11:30 pm" or "23:30", as the phone shows times.
     val stopsAt = status.stopsAt?.let { DateFormat.getTimeFormat(context).format(Date(it)) }
-    AppContent(UiState(status, deviceName, folderUi, BuildConfig.VERSION_NAME, update, idleMinutes, stopsAt), actions)
+    AppContent(UiState(status, deviceName, folderUi, BuildConfig.VERSION_NAME, update, idleMinutes, stopsAt, appIcon), actions)
 }
 
 private fun openAppSettings(context: Context) {
