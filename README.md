@@ -288,6 +288,7 @@ src/mediaserver/
   updates.py      once-a-day check for a newer version on GitHub
   idle.py         turning sharing off after a while with nothing played
   theme.py        Windows accent colour and dark title bar
+  screens.py      keeping the window on a screen that exists (after a monitor goes away)
   icon.py         the app icon, drawn in code from the same paths as design/*.svg
   web/            the window's page (HTML, CSS, JS)
 packaging/        build.py (PyInstaller build, installer, local install), installer.iss

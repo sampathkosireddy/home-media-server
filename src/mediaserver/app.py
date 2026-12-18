@@ -18,6 +18,7 @@ from .config import Config, app_data_dir
 from .controller import AppContext, BackgroundTasks, ServerController
 from .httpserver import make_server
 from .idle import IdleWatcher, idle_label
+from .screens import parked, placed, reachable
 from .theme import match_title_bar, windows_dark_mode
 from .ui_api import create_ui_app
 from .updates import Release, UpdateChecker
@@ -97,18 +98,18 @@ class WindowBridge:
 
     def __init__(self):
         self.window = None
-        self._scale_follower = None
+        self._watcher = None
 
-    def follow_screen_scale(self) -> None:
-        """Hook WM_DPICHANGED once the native window exists (see ScreenScaleFollower)."""
-        if self._scale_follower is not None or self.window is None or sys.platform != "win32":
+    def watch_screens(self) -> None:
+        """Hook the native window's messages once it exists (see ScreenWatcher)."""
+        if self._watcher is not None or self.window is None or sys.platform != "win32":
             return
         try:
             hwnd = self.window.native.Handle.ToInt64()
             match_title_bar(hwnd)
-            self._scale_follower = ScreenScaleFollower(hwnd)
-        except Exception:  # noqa: BLE001 - only matters with screens at different scales
-            log.debug("Couldn't follow screen scale changes", exc_info=True)
+            self._watcher = ScreenWatcher(hwnd)
+        except Exception:  # noqa: BLE001 - only matters with several screens
+            log.debug("Couldn't watch the window's screens", exc_info=True)
 
     def pick_folder(self) -> str | None:
         import webview
@@ -120,9 +121,9 @@ class WindowBridge:
 
     def show(self) -> None:
         if self.window is not None:
+            self.watch_screens()  # before showing, so the window can't open off screen
             self.window.show()
             self.window.restore()
-            self.follow_screen_scale()
 
     def fit(self, content: int, viewport: int, center: bool = False) -> None:
         """Make the page area `content` tall, within the screen's free area.
@@ -133,7 +134,7 @@ class WindowBridge:
         w = self.window
         if w is None or viewport <= 0 or content <= 0:
             return
-        self.follow_screen_scale()
+        self.watch_screens()
         current_width, height = w.width, w.height
         width = current_width
         target = max(WINDOW_MIN_SIZE[1], content + height - viewport)
@@ -268,32 +269,57 @@ def enable_sharp_scaling() -> bool:
         return False
 
 
-class ScreenScaleFollower:
-    """Keeps the window the same size on screen when it moves to a screen with a
-    different scale (say from 100% to 150%).
+class ScreenWatcher:
+    """Hooks the window's message handler to keep the window on the screens.
 
-    Windows sends the window its new size in WM_DPICHANGED, but the WinForms form
-    pywebview uses only acts on it when .NET's own DPI setting is on, which needs
-    an app.config. So this hooks the window's message handler and applies it.
+    - Moving to a screen with a different scale (say from 100% to 150%): Windows sends the
+      window its new size in WM_DPICHANGED, but the WinForms form pywebview uses only acts
+      on it when .NET's own DPI setting is on, which needs an app.config. This applies it.
+    - Appearing where no screen is: Windows doesn't move a hidden or minimized window off a
+      screen that goes away, so showing or restoring it later can put it out of sight. Every
+      move passes through WM_WINDOWPOSCHANGING first, so this checks the destination there
+      and moves it to the middle of the screen the mouse is on (see screens.py).
     """
 
+    WM_WINDOWPOSCHANGING = 0x0046
     WM_DPICHANGED = 0x02E0
     GWLP_WNDPROC = -4
+    SWP_NOSIZE, SWP_NOMOVE, SWP_SHOWWINDOW, SWP_HIDEWINDOW = 0x0001, 0x0002, 0x0040, 0x0080
 
     def __init__(self, hwnd: int):
         import ctypes
         from ctypes import wintypes
 
+        class WindowPos(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND), ("insert_after", wintypes.HWND), ("x", ctypes.c_int),
+                        ("y", ctypes.c_int), ("cx", ctypes.c_int), ("cy", ctypes.c_int),
+                        ("flags", wintypes.UINT)]
+
+        class MonitorInfo(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                        ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+        self._ctypes, self._wintypes = ctypes, wintypes
+        self._monitor_info = MonitorInfo
         self._user32 = user32 = ctypes.windll.user32
         self._rect_ptr = ctypes.POINTER(wintypes.RECT)
+        self._pos_ptr = ctypes.POINTER(WindowPos)
         self._cast = ctypes.cast
         proc_type = ctypes.WINFUNCTYPE(wintypes.LPARAM, wintypes.HWND, wintypes.UINT,
                                        wintypes.WPARAM, wintypes.LPARAM)
+        self._enum_type = ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, ctypes.c_void_p,
+                                             ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
         user32.SetWindowLongPtrW.restype = ctypes.c_void_p
         user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
         user32.CallWindowProcW.restype = wintypes.LPARAM
         user32.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT,
                                            wintypes.WPARAM, wintypes.LPARAM]
+        user32.EnumDisplayMonitors.argtypes = [ctypes.c_void_p, ctypes.c_void_p, self._enum_type,
+                                               wintypes.LPARAM]
+        user32.MonitorFromPoint.restype = ctypes.c_void_p
+        user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        user32.GetDpiForWindow.argtypes = [wintypes.HWND]
         self._proc = proc_type(self._handle)  # keep a reference: Windows calls it
         self._previous = user32.SetWindowLongPtrW(hwnd, self.GWLP_WNDPROC,
                                                   ctypes.cast(self._proc, ctypes.c_void_p))
@@ -301,6 +327,11 @@ class ScreenScaleFollower:
             raise OSError("Couldn't hook the window's messages")
 
     def _handle(self, hwnd, msg, wparam, lparam):
+        if msg == self.WM_WINDOWPOSCHANGING:
+            try:
+                self._keep_on_screen(hwnd, lparam)
+            except Exception:  # noqa: BLE001 - never break the window's message loop
+                pass
         result = self._user32.CallWindowProcW(self._previous, hwnd, msg, wparam, lparam)
         if msg == self.WM_DPICHANGED:
             try:
@@ -310,6 +341,61 @@ class ScreenScaleFollower:
             except Exception:  # noqa: BLE001 - never break the window's message loop
                 pass
         return result
+
+    def _keep_on_screen(self, hwnd, lparam) -> None:
+        user32 = self._user32
+        pos = self._cast(lparam, self._pos_ptr).contents
+        flags = pos.flags
+        if flags & self.SWP_HIDEWINDOW or not (flags & self.SWP_SHOWWINDOW or user32.IsWindowVisible(hwnd)):
+            return  # nobody sees where a hidden window is
+        left, top, width, height = pos.x, pos.y, pos.cx, pos.cy
+        if flags & (self.SWP_NOMOVE | self.SWP_NOSIZE):
+            current = self._wintypes.RECT()
+            user32.GetWindowRect(hwnd, self._ctypes.byref(current))
+            if flags & self.SWP_NOMOVE:
+                left, top = current.left, current.top
+            if flags & self.SWP_NOSIZE:
+                width, height = current.right - current.left, current.bottom - current.top
+        window = (left, top, left + width, top + height)
+        if width <= 0 or height <= 0 or parked(window) or reachable(window, self._work_areas()):
+            return
+        area, screen_dpi = self._screen_under_mouse()
+        window_dpi = user32.GetDpiForWindow(hwnd) or 96
+        moved = placed(window, area, screen_dpi / window_dpi)
+        pos.x, pos.y = moved[0], moved[1]
+        pos.cx, pos.cy = moved[2] - moved[0], moved[3] - moved[1]
+        pos.flags = flags & ~(self.SWP_NOMOVE | self.SWP_NOSIZE)
+        log.info("Window would have been off every screen at %s; moved it to %s", window, moved)
+
+    def _work_areas(self) -> list[tuple[int, int, int, int]]:
+        areas = []
+
+        def add(monitor, _dc, _rect, _data):
+            info = self._monitor_info(cbSize=self._ctypes.sizeof(self._monitor_info))
+            if self._user32.GetMonitorInfoW(monitor, self._ctypes.byref(info)):
+                r = info.rcWork
+                areas.append((r.left, r.top, r.right, r.bottom))
+            return True
+
+        self._user32.EnumDisplayMonitors(None, None, self._enum_type(add), 0)
+        return areas
+
+    def _screen_under_mouse(self) -> tuple[tuple[int, int, int, int], int]:
+        """The work area and scale (in DPI) of the screen the mouse is on, else the main one."""
+        ctypes, user32 = self._ctypes, self._user32
+        point = self._wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(point))
+        monitor = user32.MonitorFromPoint(point, 1)  # MONITOR_DEFAULTTOPRIMARY
+        info = self._monitor_info(cbSize=ctypes.sizeof(self._monitor_info))
+        user32.GetMonitorInfoW(monitor, ctypes.byref(info))
+        dpi_x, dpi_y = ctypes.c_uint(96), ctypes.c_uint(96)
+        try:
+            ctypes.windll.shcore.GetDpiForMonitor(ctypes.c_void_p(monitor), 0, ctypes.byref(dpi_x),
+                                                  ctypes.byref(dpi_y))  # MDT_EFFECTIVE_DPI
+        except (AttributeError, OSError):
+            pass
+        r = info.rcWork
+        return (r.left, r.top, r.right, r.bottom), dpi_x.value or 96
 
 
 # -- run modes ---------------------------------------------------------------
@@ -332,7 +418,8 @@ def run_gui(ui_url: str, minimized: bool, ctx: AppContext, controller: ServerCon
         hidden=minimized,
         background_color="#202020" if windows_dark_mode() else "#F3F3F3")  # matches the page
     bridge.window = window
-    window.events.shown += bridge.follow_screen_scale
+    # As soon as the window exists, before it is first shown (even when it starts hidden).
+    window.events.before_show += bridge.watch_screens
 
     def quit_app():
         quitting.set()
