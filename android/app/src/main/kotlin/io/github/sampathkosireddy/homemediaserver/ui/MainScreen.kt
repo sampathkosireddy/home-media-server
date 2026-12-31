@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -227,7 +228,11 @@ fun MainScreen() {
 
     // "11:30 pm" or "23:30", as the phone shows times.
     val stopsAt = status.stopsAt?.let { DateFormat.getTimeFormat(context).format(Date(it)) }
-    AppContent(UiState(status, deviceName, folderUi, BuildConfig.VERSION_NAME, update, idleMinutes, stopsAt, appIcon), actions)
+    // Battery saver can be changed in Android's settings while we're away, so look again on return.
+    val batteryFree = remember(refreshes) {
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName)
+    }
+    AppContent(UiState(status, deviceName, folderUi, BuildConfig.VERSION_NAME, update, idleMinutes, stopsAt, appIcon, batteryFree), actions)
 }
 
 private fun openAppSettings(context: Context) {

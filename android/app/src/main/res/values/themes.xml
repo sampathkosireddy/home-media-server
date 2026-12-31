@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.HomeMediaServer" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Same colour as the page (Ink.page), so there's no flash before Compose draws. -->
         <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <color name="window_background">#FFF7FAF9</color>
+    <color name="window_background">#FFFFFFFF</color>
 </resources>

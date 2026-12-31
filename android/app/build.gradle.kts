@@ -13,8 +13,8 @@ android {
     // Stay on 36 for now: apps targeting 37 (Android 17) must also ask for the
     // "Nearby devices" local network permission before serving the TV.
     targetSdk = 36
-    versionCode = 4
-    versionName = "0.3.1"
+    versionCode = 5
+    versionName = "0.3.2"
   }
 
   buildTypes {

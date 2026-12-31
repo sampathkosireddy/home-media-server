@@ -39,6 +39,10 @@ LAUNCHER_SCALE, STATUS_SCALE = 1.18, 1.4
 LOGO_SCALE = round(icon.bare_scale(icon.RIM, 0.98), 4)
 WINDOWS_SCALE = round(icon.bare_scale(icon.WINDOWS_RIM), 4)
 WINDOWS_SCALE_SMALL = round(icon.bare_scale(icon.WINDOWS_RIM_SMALL), 4)
+# The line drawing: a square a little wider than the chair, centred on it, and the line width.
+OUTLINE_BOX = icon.WIDTH + 52
+OUTLINE_MOVE = (G - OUTLINE_BOX) // 2
+OUTLINE_WIDTH = 14
 
 
 # ---- SVG ------------------------------------------------------------------------------------
@@ -83,6 +87,14 @@ def path(colour: str, data: str, indent: int = 8, stroke: int = 0) -> str:
     edge = (f'\n{pad}    android:strokeColor="#FF{colour}"\n{pad}    android:strokeLineJoin="round"'
             f'\n{pad}    android:strokeWidth="{stroke}"') if stroke else ""
     return f'{pad}<path\n{pad}    android:fillColor="#FF{colour}"{edge}\n{pad}    android:pathData="{data}" />\n'
+
+
+def line(data: str, width: int, indent: int = 8) -> str:
+    """One shape drawn as its outline only, in a colour the app tints."""
+    pad = " " * indent
+    return (f'{pad}<path\n{pad}    android:fillColor="#00000000"\n{pad}    android:strokeColor="#FF000000"'
+            f'\n{pad}    android:strokeWidth="{width}"\n{pad}    android:strokeLineJoin="round"'
+            f'\n{pad}    android:pathData="{data}" />\n')
 
 
 def chair(cushion: str, rim: int, indent: int = 8) -> str:
@@ -153,6 +165,10 @@ def files() -> dict[Path, str | bytes]:
         # --- inside the app
         res / "drawable" / "ic_logo.xml": vector(
             48, G, group(chair(CUSHION, icon.RIM), scale=LOGO_SCALE), "The chair on its own, for the top bar."),
+        # The chair as lines on a square just around it: back and play button, then the seat.
+        res / "drawable" / "ic_chair_outline.xml": vector(
+            200, OUTLINE_BOX, group(line(CUSHION, OUTLINE_WIDTH) + line(icon.SEAT, OUTLINE_WIDTH), move=-OUTLINE_MOVE),
+            "The armchair drawn in lines, for empty space on the Share screen."),
         res / "drawable" / "ic_notification.xml": vector(
             24, G, group(path(WHITE, CUSHION_SMALL + icon.SEAT), scale=STATUS_SCALE),
             "Status bar icon: the armchair, white on transparent."),

@@ -112,7 +112,7 @@ Other ways to run the build script:
 2. Open the file. The first time, Android asks you to allow your browser or file
    manager to install apps: allow it, go back, and tap **Install**.
 3. Open **HomeStream**:
-   1. In **Folders**, tap **Add folder**. Choose **Download folder** to share
+   1. In **Folders**, tap the round **+**. Choose **Download folder** to share
       the videos you've downloaded; the app asks for access to your videos,
       because Android's folder picker won't choose Download itself. Or choose
       **Another folder** and pick any other folder with your videos.
@@ -124,8 +124,9 @@ Other ways to run the build script:
 
 Keep the phone on the same Wi-Fi as the TV. Some phones stop background apps to
 save battery; Xiaomi, Samsung and OnePlus are the usual ones. If sharing stops
-when the screen is off, open **Settings → Battery & background** in the app and
-set battery saver to **No restrictions**.
+when the screen is off, open **Settings** in the app, tap **Open** next to
+**Battery saver**, and set it to **No restrictions**. The app shows a green tick
+once it's set.
 
 To update, install the newer APK over the old one. Your folders and settings are
 kept. From 0.2.0 the app checks GitHub's releases once a day and shows a
@@ -304,7 +305,8 @@ android/          the Android app (Kotlin, Jetpack Compose)
     ShareService.kt   foreground service: keeps sharing with the screen off
     SafStorage.kt     folders picked with Android's folder picker
     DownloadsStorage.kt  the Download folder's videos, read from Android's media index
-    ui/           the app's screens (Share, Folders, Settings)
+    ui/           the app's screens (Share, Folders, Settings); Theme.kt and Components.kt
+                  hold the look: colours, sizes and the shared parts (cards, buttons, sheets)
   app/src/test/   unit tests, run on the PC
 ```
 

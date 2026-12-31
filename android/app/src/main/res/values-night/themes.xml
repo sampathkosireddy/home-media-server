@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.HomeMediaServer" parent="android:Theme.Material.NoActionBar">
+        <!-- Same colour as the page (Ink.page), so dark mode doesn't flash before Compose draws. -->
         <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <color name="window_background">#FF0D1520</color>
+    <color name="window_background">#FF0E1015</color>
 </resources>
